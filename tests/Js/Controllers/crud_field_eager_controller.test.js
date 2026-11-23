@@ -92,4 +92,160 @@ describe('crud-field-eager controller', () => {
 
         expect(received).toHaveLength(1);
     });
+
+    describe('action confirmation', () => {
+        let shownModals;
+        let submittedActions;
+        let hiddenModals;
+
+        const deleteAction = (id) => `
+            <a class="action-delete" data-action-name="delete" href="/delete/${id}"
+               formaction="/embed/${id}/delete" data-bs-toggle="modal" data-bs-target="#modal-action-confirmation"
+               data-action-confirmation="true" data-action-variant="danger"
+               data-action-confirmation-message="Delete %entity_name% #%entity_id%?"
+               data-action-confirmation-content="Cannot be undone."
+               data-action-entity-name="Event" data-action-entity-id="${id}">Delete</a>`;
+
+        beforeEach(() => {
+            shownModals = [];
+            submittedActions = [];
+            hiddenModals = [];
+            globalThis.bootstrap = {
+                Modal: {
+                    getOrCreateInstance: (element) => ({
+                        show: () => shownModals.push(element),
+                        hide: () => hiddenModals.push(element),
+                    }),
+                },
+            };
+            vi.spyOn(HTMLFormElement.prototype, 'submit').mockImplementation(function () {
+                submittedActions.push(this.getAttribute('action'));
+            });
+
+            // Vendor's page-level modal, rendered by the host page outside the embed.
+            mountDOM(`
+                <form id="action-confirmation-form" method="post"></form>
+                <div id="modal-action-confirmation">
+                    <h4 id="action-confirmation-title">Are you sure you want to %action_name%?</h4>
+                    <p id="action-confirmation-content" class="d-none"></p>
+                    <button id="modal-action-confirmation-button" class="btn-danger">Confirm</button>
+                </div>
+            `);
+        });
+
+        afterEach(() => {
+            vi.restoreAllMocks();
+            delete globalThis.bootstrap;
+        });
+
+        async function mountedController() {
+            const container = mount(header(''));
+            const element = container.querySelector(`[data-controller="${IDENTIFIER}"]`);
+            await waitFor(() => {
+                expect(application.getControllerForElementAndIdentifier(element, IDENTIFIER)).not.toBeNull();
+            });
+
+            return element;
+        }
+
+        // What fetchAndReplaceTable() does: markup vendor's app.js never saw at page load.
+        function replaceContent(element, html) {
+            element.innerHTML = `<table><tbody><tr><td>${html}</td></tr></tbody></table>`;
+        }
+
+        it('fills and opens the confirmation modal for an action fetched after page load', async () => {
+            const element = await mountedController();
+            replaceContent(element, deleteAction(2));
+
+            element.querySelector('.action-delete').click();
+
+            const modal = document.getElementById('modal-action-confirmation');
+            expect(shownModals).toEqual([modal]);
+            expect(modal.querySelector('#action-confirmation-title').textContent).toBe('Delete Event #2?');
+            expect(modal.querySelector('#action-confirmation-content').textContent).toBe('Cannot be undone.');
+            expect(modal.querySelector('#action-confirmation-content').classList.contains('d-none')).toBe(false);
+        });
+
+        it('submits the action once confirmed', async () => {
+            const element = await mountedController();
+            replaceContent(element, deleteAction(2));
+
+            element.querySelector('.action-delete').click();
+            document.getElementById('modal-action-confirmation-button').click();
+
+            expect(submittedActions).toEqual(['/embed/2/delete']);
+            expect(hiddenModals).toEqual([document.getElementById('modal-action-confirmation')]);
+        });
+
+        it('keeps a host page action left on the confirm button from being submitted too', async () => {
+            const element = await mountedController();
+            replaceContent(element, deleteAction(2));
+            // What vendor's app.js leaves behind when the confirmation of a host page action is cancelled.
+            const hostAction = vi.fn();
+            document.getElementById('modal-action-confirmation-button').addEventListener('click', hostAction);
+
+            element.querySelector('.action-delete').click();
+            document.getElementById('modal-action-confirmation-button').click();
+
+            expect(submittedActions).toEqual(['/embed/2/delete']);
+            expect(hostAction).not.toHaveBeenCalled();
+        });
+
+        it('falls back on the modal default title, untouched by a previous confirmation', async () => {
+            const element = await mountedController();
+            replaceContent(element, deleteAction(2).replace(/data-action-confirmation-message="[^"]*"/, ''));
+
+            element.querySelector('.action-delete').click();
+            element.querySelector('.action-delete').click();
+
+            expect(document.getElementById('action-confirmation-title').textContent).toBe('Are you sure you want to Delete?');
+        });
+
+        it('never submits an action whose confirmation was dismissed', async () => {
+            const element = await mountedController();
+            replaceContent(element, deleteAction(2) + deleteAction(3));
+            const modal = document.getElementById('modal-action-confirmation');
+
+            element.querySelectorAll('.action-delete')[0].click();
+            modal.dispatchEvent(new Event('hidden.bs.modal'));
+            element.querySelectorAll('.action-delete')[1].click();
+            document.getElementById('modal-action-confirmation-button').click();
+
+            expect(submittedActions).toEqual(['/embed/3/delete']);
+        });
+
+        it('keeps vendor listeners of an action from handling it a second time', async () => {
+            const element = await mountedController();
+            replaceContent(element, deleteAction(2));
+            const vendorListener = vi.fn();
+            element.querySelector('.action-delete').addEventListener('click', vendorListener);
+
+            element.querySelector('.action-delete').click();
+
+            expect(vendorListener).not.toHaveBeenCalled();
+            expect(shownModals).toHaveLength(1);
+        });
+
+        it('labels and colours the confirm button after the action', async () => {
+            const element = await mountedController();
+            replaceContent(element, deleteAction(2)
+                .replace('data-action-variant="danger"', 'data-action-variant="primary" data-action-confirmation-button="Archive"'));
+            const button = document.getElementById('modal-action-confirmation-button');
+
+            element.querySelector('.action-delete').click();
+
+            expect(button.textContent).toBe('Archive');
+            expect(button.classList.contains('btn-primary')).toBe(true);
+            expect(button.classList.contains('btn-danger')).toBe(false);
+        });
+
+        it('leaves actions without confirmation alone', async () => {
+            const element = await mountedController();
+            replaceContent(element, '<a class="action-edit" href="/edit/2">Edit</a>');
+
+            element.querySelector('.action-edit').click();
+
+            expect(shownModals).toHaveLength(0);
+        });
+    });
 });

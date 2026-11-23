@@ -3,6 +3,14 @@ import '../styles/crud_field.css';
 
 const FILTERS_MODAL_ID = 'ea-extensions-crud-field-filters-modal';
 const ACTION_MODAL_ID = 'ea-extensions-crud-field-action-modal';
+const CONFIRMATION_MODAL_ID = 'modal-action-confirmation';
+const VARIANT_CLASSES = {
+    default: 'btn-secondary',
+    primary: 'btn-primary',
+    success: 'btn-success',
+    warning: 'btn-warning',
+    danger: 'btn-danger',
+};
 
 /**
  * AJAX-intercepts pagination/sort link clicks and the embed's own (real, vendor-rendered)
@@ -19,10 +27,137 @@ export default class extends Controller {
 
     filterModal = null;
     actionModal = null;
+    disarmConfirmationButton = null;
 
     connect() {
+        this.rememberConfirmationDefaults();
+        this.boundConfirmAction = this.confirmAction.bind(this);
+        // Delegated on the controller element, which outlives every refresh of its content.
+        // Capture phase: runs before vendor's own per-element listener, so an action wired by
+        // both is only confirmed once.
+        this.element.addEventListener('click', this.boundConfirmAction, true);
         this.relocateFilterButton();
         this.registerListener();
+    }
+
+    disconnect() {
+        this.element.removeEventListener('click', this.boundConfirmAction, true);
+        this.disarmConfirmationButton?.();
+    }
+
+    // The title and button label are rewritten on every confirmation, by vendor's app.js as
+    // well as by confirmAction(): their untouched values are kept aside before any click.
+    rememberConfirmationDefaults() {
+        const modal = document.getElementById(CONFIRMATION_MODAL_ID);
+        const title = modal?.querySelector('#action-confirmation-title');
+        const button = modal?.querySelector('#modal-action-confirmation-button');
+        if (!title || !button || undefined !== modal.dataset.eaExtensionsTitleTemplate) {
+            return modal;
+        }
+
+        modal.dataset.eaExtensionsTitleTemplate = title.textContent;
+        modal.dataset.eaExtensionsButtonLabel = button.textContent;
+
+        return modal;
+    }
+
+    // Mirrors vendor EasyAdmin app.js's own #createActionConfirmationModals(), which only wires
+    // the actions present when the page loads: those of an embed fetched afterwards (lazy
+    // loading, pagination, sort, filters, or the refresh following a modal action) would open
+    // the confirmation modal with its raw "%action_name%" title and a button that does nothing.
+    confirmAction(event) {
+        const actionElement = event.target.closest('[data-action-confirmation="true"]');
+        const modal = this.rememberConfirmationDefaults();
+        if (!actionElement || !this.element.contains(actionElement) || !modal) {
+            return;
+        }
+
+        event.preventDefault();
+        event.stopPropagation();
+
+        this.fillConfirmationModal(modal, actionElement);
+        this.armConfirmationButton(modal, actionElement);
+        bootstrap.Modal.getOrCreateInstance(modal).show();
+    }
+
+    fillConfirmationModal(modal, actionElement) {
+        const replacePlaceholders = (message) => message
+            .replace('%action_name%', actionElement.textContent.trim() || actionElement.getAttribute('title') || '')
+            .replace('%entity_name%', actionElement.getAttribute('data-action-entity-name') || '')
+            .replace('%entity_id%', actionElement.getAttribute('data-action-entity-id') || '');
+
+        modal.querySelector('#action-confirmation-title').textContent = replacePlaceholders(
+            actionElement.getAttribute('data-action-confirmation-message') ?? modal.dataset.eaExtensionsTitleTemplate
+        );
+
+        const content = modal.querySelector('#action-confirmation-content');
+        const contentMessage = actionElement.getAttribute('data-action-confirmation-content');
+        if (content) {
+            content.textContent = contentMessage ? replacePlaceholders(contentMessage) : '';
+            content.classList.toggle('d-none', !contentMessage);
+        }
+
+        const button = modal.querySelector('#modal-action-confirmation-button');
+        button.textContent = actionElement.getAttribute('data-action-confirmation-button') ?? modal.dataset.eaExtensionsButtonLabel;
+        button.classList.remove(...Object.values(VARIANT_CLASSES));
+        button.classList.add(VARIANT_CLASSES[actionElement.getAttribute('data-action-variant')] ?? VARIANT_CLASSES.danger);
+    }
+
+    // Captured on the modal, ahead of the button's own listeners: vendor's app.js leaves one
+    // there for every host page action whose confirmation was cancelled, which would otherwise
+    // be submitted along with this one. Disarmed on dismissal, so a cancelled action of the
+    // embed is never submitted by a later confirmation either.
+    armConfirmationButton(modal, actionElement) {
+        this.disarmConfirmationButton?.();
+
+        const confirm = (event) => {
+            if (!event.target.closest('#modal-action-confirmation-button')) {
+                return;
+            }
+
+            event.stopPropagation();
+            this.disarmConfirmationButton();
+            // Stopping the click also stops Bootstrap's data-bs-dismiss handler.
+            bootstrap.Modal.getOrCreateInstance(modal).hide();
+            this.submitConfirmedAction(actionElement);
+        };
+
+        this.disarmConfirmationButton = () => {
+            modal.removeEventListener('click', confirm, true);
+            modal.removeEventListener('hidden.bs.modal', this.disarmConfirmationButton);
+            this.disarmConfirmationButton = null;
+        };
+
+        modal.addEventListener('click', confirm, true);
+        modal.addEventListener('hidden.bs.modal', this.disarmConfirmationButton);
+    }
+
+    // Same four cases, in the same order, as vendor's own confirmation handler.
+    submitConfirmedAction(actionElement) {
+        const formAction = actionElement.getAttribute('formaction');
+        if (formAction) {
+            const form = document.getElementById('action-confirmation-form');
+            form.setAttribute('action', formAction);
+            form.submit();
+            return;
+        }
+
+        const actionFormId = actionElement.getAttribute('data-ea-action-form-id');
+        if (actionFormId) {
+            document.getElementById(actionFormId).submit();
+            return;
+        }
+
+        const parentForm = actionElement.closest('form');
+        if (parentForm?.hasAttribute('action')) {
+            parentForm.submit();
+            return;
+        }
+
+        const href = actionElement.getAttribute('href');
+        if (href) {
+            window.location.href = href;
+        }
     }
 
     // The "Filtrer" button/reset link are rendered by the embedded controller's own real
