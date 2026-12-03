@@ -19,3 +19,12 @@
     {{ block('global_actions') }}
     {{ block('batch_actions') }}
 {% endblock page_actions %}
+
+{# The embed reuses the confirmation modal of its host page: when the host is an edit page, a
+   live <form> of its own would be nested in the host one and break it. Its form is still
+   rendered, inside an inert <template>, because the delete CSRF token is bound to the CRUD
+   controller (EasyAdmin 5.10.1): the host's token is refused by the embed's delete action, so
+   crud_field_eager_controller.js hands this one over to the host form on confirmation. #}
+{% block delete_form %}
+    <template data-ea-extensions-confirmation-form>{{ parent() }}</template>
+{% endblock delete_form %}

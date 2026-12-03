@@ -124,7 +124,7 @@ describe('crud-field-eager controller', () => {
 
             // Vendor's page-level modal, rendered by the host page outside the embed.
             mountDOM(`
-                <form id="action-confirmation-form" method="post"></form>
+                <form id="action-confirmation-form" method="post"><input type="hidden" name="token" value="host-token"></form>
                 <div id="modal-action-confirmation">
                     <h4 id="action-confirmation-title">Are you sure you want to %action_name%?</h4>
                     <p id="action-confirmation-message" class="d-none"></p>
@@ -179,6 +179,30 @@ describe('crud-field-eager controller', () => {
 
             expect(submittedActions).toEqual(['/embed/2/delete']);
             expect(hiddenModals).toEqual([document.getElementById('modal-action-confirmation')]);
+        });
+
+        it('posts the delete token of the embed, not the one of the host page', async () => {
+            const element = await mountedController();
+            replaceContent(element, deleteAction(2) + `
+                <template data-ea-extensions-confirmation-form>
+                    <form id="action-confirmation-form" method="post"><input type="hidden" name="token" value="embed-token"></form>
+                </template>`);
+
+            element.querySelector('.action-delete').click();
+            document.getElementById('modal-action-confirmation-button').click();
+
+            expect(submittedActions).toEqual(['/embed/2/delete']);
+            expect(document.querySelector('#action-confirmation-form input[name="token"]').value).toBe('embed-token');
+        });
+
+        it('keeps the host page token when the embed renders no confirmation form', async () => {
+            const element = await mountedController();
+            replaceContent(element, deleteAction(2));
+
+            element.querySelector('.action-delete').click();
+            document.getElementById('modal-action-confirmation-button').click();
+
+            expect(document.querySelector('#action-confirmation-form input[name="token"]').value).toBe('host-token');
         });
 
         it('keeps a host page action left on the confirm button from being submitted too', async () => {

@@ -137,6 +137,7 @@ export default class extends Controller {
         const formAction = actionElement.getAttribute('formaction');
         if (formAction) {
             const form = document.getElementById('action-confirmation-form');
+            this.useEmbedToken(form);
             form.setAttribute('action', formAction);
             form.submit();
             return;
@@ -157,6 +158,18 @@ export default class extends Controller {
         const href = actionElement.getAttribute('href');
         if (href) {
             window.location.href = href;
+        }
+    }
+
+    // The host form posts the host's token, which EasyAdmin (5.10.1+) binds to the host CRUD
+    // controller: the embed's action wants the one embedded_index.html.twig keeps in a <template>.
+    useEmbedToken(form) {
+        const embedToken = this.element
+            .querySelector('template[data-ea-extensions-confirmation-form]')
+            ?.content.querySelector('input[name="token"]');
+        const hostToken = form.querySelector('input[name="token"]');
+        if (embedToken && hostToken) {
+            hostToken.value = embedToken.value;
         }
     }
 
