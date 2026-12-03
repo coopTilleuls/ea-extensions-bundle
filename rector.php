@@ -6,12 +6,12 @@ use Rector\Caching\ValueObject\Storage\FileCacheStorage;
 use Rector\CodeQuality\Rector\BooleanAnd\RepeatedAndNotEqualToNotInArrayRector;
 use Rector\CodeQuality\Rector\BooleanOr\RepeatedOrEqualToInArrayRector;
 use Rector\Config\RectorConfig;
+use Rector\DeadCode\Rector\ClassMethod\RemoveEmptyClassMethodRector;
 use Rector\Symfony\Symfony72\Rector\StmtsAwareInterface\PushRequestToRequestStackConstructorRector;
 use Rector\Symfony\Symfony73\Rector\Class_\ConstraintOptionsToNamedArgumentsRector;
 use Rector\Symfony\Symfony73\Rector\Class_\GetFiltersAndFunctionsToAsTwigAttributeRector;
 use Rector\Symfony\Symfony80\Rector\Class_\RemoveEraseCredentialsRector;
 use Rector\TypeDeclaration\Rector\ClassMethod\NarrowObjectReturnTypeRector;
-use Rector\TypeDeclaration\Rector\ClassMethod\ParamTypeByMethodCallTypeRector;
 
 return RectorConfig::configure()
     ->withPaths([
@@ -29,7 +29,6 @@ return RectorConfig::configure()
     ->withSkip([
         ConstraintOptionsToNamedArgumentsRector::class,
         PushRequestToRequestStackConstructorRector::class,
-        ParamTypeByMethodCallTypeRector::class,
         NarrowObjectReturnTypeRector::class,
         RepeatedAndNotEqualToNotInArrayRector::class,
         RepeatedOrEqualToInArrayRector::class,
@@ -42,6 +41,11 @@ return RectorConfig::configure()
         // removing implementations breaks anonymous-class UserInterface implementers (confirmed:
         // fatal "must implement the remaining methods" in SecurityUserNotificationRecipientResolverTest).
         RemoveEraseCredentialsRector::class,
+        // UserInterface::eraseCredentials() is still abstract on the lowest supported Symfony
+        // versions: the empty implementation of this test must stay.
+        RemoveEmptyClassMethodRector::class => [
+            __DIR__.'/tests/Unit/Notifications/Recipient/SecurityUserNotificationRecipientResolverTest.php',
+        ],
     ])
     ->withCodeQualityLevel(15)
 ;
