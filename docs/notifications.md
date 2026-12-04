@@ -131,11 +131,29 @@ coop_tilleuls_ea_extensions:
 The bundle then uses it everywhere it links to "my notifications": the bar, the latest-notifications
 card and the Mercure payload's detail URL. Its listeners run on that controller too: marking a
 notification as read on its detail page, and `NotificationTreatmentChangedEvent` plus the guard on
-the treatment toggle, which expect that toggle to edit the `treatment.pending` field. The bundle's
-own controller is no longer registered, so EasyAdmin generates no route for it.
+an EasyAdmin inline toggle of the `treatment.pending` field. The bundle's own controller is no
+longer registered, so EasyAdmin generates no route for it.
+
+To change the read and treatment states, inject `NotificationManager` and call
+`$notificationManager->setRead()` or `$notificationManager->setTreatmentPending()`. They dispatch
+the same events as the bundle's CRUD.
 
 The bar's unread badge reads the `ea_extensions_notifications_unread_count` route, which doesn't
 depend on the CRUD controller.
+
+## Status actions
+
+The bundle's CRUD marks notifications as read, unread, treated or to treat, from the detail page
+or as batch actions on the index. A notification waiting for its treatment can't be deleted. The
+index only shows the batch actions that apply to every checked notification
+(`ea-extensions--notification-batch-actions` Stimulus controller); other batch actions stay visible.
+
+To change them without writing your own CRUD controller:
+
+- actions (labels, icons, permissions, removal): an EasyAdmin `ActionsExtensionInterface`
+  supporting `NotificationCrudController`, using its `ACTION_MARK_AS_*` constants;
+- state changes and their events: decorate `NotificationManager`;
+- labels: the `notifications.actions.*` keys of the `EAExtensionsBundle` translation domain.
 
 ## Restricting who sees what
 
@@ -260,7 +278,7 @@ The CRUD's title filter ignores case.
 | `AfterNotificationPersistedEvent` | once per persisted clone, only when `send()` was called with `flush: true` | side effects tied to persistence (e.g. sending an email)                   |
 | `BeforeNotificationPublishedEvent` | once per recipient clone, before it's handed to the publisher | mutate the Mercure payload, or call `stopPropagation()` to skip publishing |
 | `NotificationMarkedAsReadEvent` | when a notification is marked read | react to a notification being read                                         |
-| `NotificationTreatmentChangedEvent` | when a notification's treatment "pending" state changes through the CRUD's toggle | send a follow-up notification (e.g. back to the sender)                    |
+| `NotificationTreatmentChangedEvent` | when a notification's treatment "pending" state changes through the CRUD | send a follow-up notification (e.g. back to the sender)                    |
 
 ## Real-time updates (Mercure)
 

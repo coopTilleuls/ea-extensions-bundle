@@ -5,8 +5,8 @@
        "datagrid" (the table alone) — the paginator/results-count is a sibling block rendered
        right after "datagrid", not nested inside it, so scoping the controller to "datagrid"
        alone would leave it unable to reach and refresh the results count. #}
-    <div data-controller="ea-extensions--notification-list-update"
-        data-action="ea-extensions--real-time-notification:notification:new@window->ea-extensions--notification-list-update#onNewNotification"
+    <div data-controller="ea-extensions--notification-list-update ea-extensions--notification-batch-actions"
+        data-action="ea-extensions--real-time-notification:notification:new@window->ea-extensions--notification-list-update#onNewNotification change->ea-extensions--notification-batch-actions#update"
     >
         {{ parent() }}
     </div>
@@ -15,9 +15,10 @@
 {% block table_body %}
     {% for entity in entities %}
         {% if entity.isAccessible %}
-            {% set entityReadField = entity.fields.getByProperty('read') %}
-            {% set entityRead = entityReadField ? entityReadField.getValue() : null %}
-            <tr data-id="{{ entity.primaryKeyValueAsString }}" class="{% if entityReadField and not entityRead %}ea-extensions-notification-unread{% endif %}"
+            {% set notification = entity.instance %}
+            <tr data-id="{{ entity.primaryKeyValueAsString }}"
+                data-read="{{ notification.read ? 'true' : 'false' }}"
+                data-treatment="{{ notification.treatment is null ? '' : (notification.treatment.pending ? 'pending' : 'done') }}"
                 {% if entity.defaultActionUrl %}data-default-action-url="{{ entity.defaultActionUrl }}" role="link" tabindex="0"{% endif %}
             >
                 {% if has_batch_actions %}

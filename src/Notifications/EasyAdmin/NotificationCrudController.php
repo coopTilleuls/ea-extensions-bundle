@@ -5,23 +5,26 @@ declare(strict_types=1);
 namespace CoopTilleuls\Bundle\EAExtensionsBundle\Notifications\EasyAdmin;
 
 use CoopTilleuls\Bundle\EAExtensionsBundle\Notifications\Entity\Notification;
+use CoopTilleuls\Bundle\EAExtensionsBundle\Notifications\Manager\NotificationManager;
 use CoopTilleuls\Bundle\EAExtensionsBundle\Notifications\Recipient\NotificationRecipientResolverInterface;
 use CoopTilleuls\Bundle\EAExtensionsBundle\Notifications\Repository\NotificationRepository;
 use CoopTilleuls\Bundle\EAExtensionsBundle\Notifications\Security\NotificationVoter;
 use Doctrine\ORM\EntityManagerInterface;
 use Doctrine\ORM\QueryBuilder;
+use EasyCorp\Bundle\EasyAdminBundle\Attribute\AdminRoute;
 use EasyCorp\Bundle\EasyAdminBundle\Collection\FieldCollection;
 use EasyCorp\Bundle\EasyAdminBundle\Collection\FilterCollection;
 use EasyCorp\Bundle\EasyAdminBundle\Config\Action;
 use EasyCorp\Bundle\EasyAdminBundle\Config\Actions;
 use EasyCorp\Bundle\EasyAdminBundle\Config\Crud;
 use EasyCorp\Bundle\EasyAdminBundle\Config\Filters;
+use EasyCorp\Bundle\EasyAdminBundle\Config\Option\EA;
 use EasyCorp\Bundle\EasyAdminBundle\Controller\AbstractCrudController;
 use EasyCorp\Bundle\EasyAdminBundle\Dto\EntityDto;
 use EasyCorp\Bundle\EasyAdminBundle\Dto\SearchDto;
-use EasyCorp\Bundle\EasyAdminBundle\Field\BooleanField;
 use EasyCorp\Bundle\EasyAdminBundle\Field\ChoiceField;
 use EasyCorp\Bundle\EasyAdminBundle\Field\DateTimeField;
+use EasyCorp\Bundle\EasyAdminBundle\Field\Field;
 use EasyCorp\Bundle\EasyAdminBundle\Field\TextField;
 use EasyCorp\Bundle\EasyAdminBundle\Filter\BooleanFilter;
 use EasyCorp\Bundle\EasyAdminBundle\Filter\ChoiceFilter;
@@ -31,8 +34,11 @@ use EasyCorp\Bundle\EasyAdminBundle\Router\AdminUrlGeneratorInterface;
 use Symfony\Component\DependencyInjection\Attribute\Autowire;
 use Symfony\Component\ExpressionLanguage\Expression;
 use Symfony\Component\Form\Extension\Core\Type\DateType;
+use Symfony\Component\HttpFoundation\RedirectResponse;
+use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\RequestStack;
 use Symfony\Component\Security\Csrf\CsrfTokenManagerInterface;
+use Symfony\Component\Translation\TranslatableMessage;
 
 /**
  * Ready to use out of the box — no subclassing required. Add it to your Dashboard's menu with
@@ -46,7 +52,10 @@ use Symfony\Component\Security\Csrf\CsrfTokenManagerInterface;
 final class NotificationCrudController extends AbstractCrudController
 {
     public const ACTION_TREATMENT = 'treatment.pending';
-    public const ACTION_READ = 'read';
+    public const ACTION_MARK_AS_READ = 'markAsRead';
+    public const ACTION_MARK_AS_UNREAD = 'markAsUnread';
+    public const ACTION_MARK_AS_TREATED = 'markAsTreated';
+    public const ACTION_MARK_AS_PENDING = 'markAsPending';
 
     /**
      * @param array<string, string> $types
@@ -57,6 +66,7 @@ final class NotificationCrudController extends AbstractCrudController
         private readonly CsrfTokenManagerInterface $csrfTokenManager,
         private readonly NotificationRepository $notificationRepository,
         private readonly NotificationRecipientResolverInterface $recipientResolver,
+        private readonly NotificationManager $notificationManager,
         #[Autowire(param: 'coop_tilleuls_ea_extensions.notifications.types')]
         private readonly array $types = [],
         #[Autowire(param: 'coop_tilleuls_ea_extensions.notifications.timezone')]
@@ -96,78 +106,22 @@ final class NotificationCrudController extends AbstractCrudController
 
     public function configureActions(Actions $actions): Actions
     {
-        $actions = parent::configureActions($actions);
-
-        $actions->disable(Action::NEW, Action::BATCH_DELETE);
-
-        $entityId = $this->requestStack->getCurrentRequest()?->attributes->get('entityId');
-
-        $readAction = Action::new(self::ACTION_READ, 'Lu')
-            ->linkToUrl($entityId ? $this->adminUrlGenerator
-                ->setController(self::class)
-                ->setAction(Action::EDIT)
-                ->set('fieldName', self::ACTION_READ)
-                ->set('csrfToken', $this->csrfTokenManager->getToken(BooleanField::CSRF_TOKEN_NAME))
-                ->set('entityId', $entityId)
-                ->generateUrl() : '/')
-            ->setHtmlAttributes([
-                'data-label-true' => 'notifications.status.read',
-                'data-label-false' => 'notifications.status.unread',
+        return parent::configureActions($actions)
+            ->disable(Action::NEW, Action::EDIT)
+            ->addBatchAction($this->statusAction(self::ACTION_MARK_AS_TREATED, 'fa fa-check'))
+            ->addBatchAction($this->statusAction(self::ACTION_MARK_AS_PENDING, 'fa fa-rotate-left'))
+            ->addBatchAction($this->statusAction(self::ACTION_MARK_AS_READ, 'fa fa-envelope-open'))
+            ->addBatchAction($this->statusAction(self::ACTION_MARK_AS_UNREAD, 'fa fa-envelope'))
+            ->add(Crud::PAGE_DETAIL, $this->detailStatusAction(self::ACTION_MARK_AS_TREATED, 'fa fa-check')->displayIf(static fn (Notification $notification): bool => true === $notification->getTreatment()?->isPending()))
+            ->add(Crud::PAGE_DETAIL, $this->detailStatusAction(self::ACTION_MARK_AS_PENDING, 'fa fa-rotate-left')->displayIf(static fn (Notification $notification): bool => false === $notification->getTreatment()?->isPending()))
+            ->add(Crud::PAGE_DETAIL, $this->detailStatusAction(self::ACTION_MARK_AS_UNREAD, 'fa fa-envelope'))
+            ->reorder(Crud::PAGE_DETAIL, [Action::DELETE, self::ACTION_MARK_AS_TREATED, self::ACTION_MARK_AS_PENDING, self::ACTION_MARK_AS_UNREAD])
+            ->setPermissions([
+                Action::DETAIL => NotificationVoter::IS_RELATED,
+                // also checked by EasyAdmin on each notification of a batch deletion
+                Action::DELETE => new Expression('is_granted("'.NotificationVoter::IS_RELATED.'", subject) and not (subject.getTreatment()?.isPending() ?? false)'),
             ])
-            ->setTemplatePath('@EAExtensions/notifications/actions/notification_status.html.twig');
-
-        $treatmentAction = Action::new(self::ACTION_TREATMENT, 'Traitement')
-            ->linkToUrl($entityId ? $this->adminUrlGenerator
-                ->setController(self::class)
-                ->setAction(Action::EDIT)
-                ->set('fieldName', self::ACTION_TREATMENT)
-                ->set('csrfToken', $this->csrfTokenManager->getToken(BooleanField::CSRF_TOKEN_NAME))
-                ->set('entityId', $entityId)
-                ->generateUrl() : '/')
-            ->setHtmlAttributes([
-                'data-label-false' => 'notifications.status.treatment_done',
-                'data-label-true' => 'notifications.status.treatment_pending',
-            ])
-            ->setTemplatePath('@EAExtensions/notifications/actions/notification_status.html.twig');
-
-        $order = [Action::DELETE];
-
-        if ($entityId) {
-            $notification = $this->notificationRepository->find($entityId);
-            if (null !== $notification?->getTreatment()) {
-                $actions->add(Crud::PAGE_DETAIL, $treatmentAction);
-                $order[] = self::ACTION_TREATMENT;
-            }
-        }
-        $actions->add(Crud::PAGE_DETAIL, $readAction);
-        $order[] = self::ACTION_READ;
-
-        // kept available (for the status toggle switches) but not rendered as a normal action
-        $actions->update(Crud::PAGE_INDEX, Action::EDIT, fn (Action $action): Action => $action->displayIf(fn (): false => false));
-        $actions->update(Crud::PAGE_DETAIL, Action::EDIT, fn (Action $action): Action => $action->displayIf(fn (): false => false));
-        $actions->update(
-            Crud::PAGE_INDEX,
-            Action::DELETE,
-            fn (Action $action): Action => $action->displayIf(fn (Notification $entity): bool => null === $entity->getTreatment() || false === $entity->getTreatment()->isPending()),
-        );
-        $actions->update(
-            Crud::PAGE_DETAIL,
-            Action::DELETE,
-            fn (Action $action): Action => $action->displayIf(fn (Notification $entity): bool => null === $entity->getTreatment() || false === $entity->getTreatment()->isPending()),
-        );
-
-        $actions->reorder(Crud::PAGE_DETAIL, $order);
-
-        return $actions->setPermissions([
-            Action::DETAIL => NotificationVoter::IS_RELATED,
-            Action::EDIT => NotificationVoter::IS_RELATED,
-            Action::DELETE => NotificationVoter::IS_RELATED,
-            self::ACTION_READ => NotificationVoter::IS_RELATED,
-            self::ACTION_TREATMENT => new Expression('
-                is_granted("'.NotificationVoter::IS_RELATED.'", object)
-                and is_granted("'.NotificationVoter::IS_TREATABLE.'", object)
-            '),
-        ]);
+        ;
     }
 
     public function configureFilters(Filters $filters): Filters
@@ -178,7 +132,7 @@ final class NotificationCrudController extends AbstractCrudController
             ->add(DateTimeFilter::new('date', 'Date')->setFormTypeOption('value_type', DateType::class))
             ->add([] === $this->types ? TextFilter::new('type', 'Type') : ChoiceFilter::new('type', 'Type')->setChoices(array_flip($this->types)))
             ->add(CaseInsensitiveTextFilter::new('title', 'Titre'))
-            ->add(BooleanFilter::new(self::ACTION_READ, 'Statut')->setFormTypeOption('choices', [
+            ->add(BooleanFilter::new('read', 'Statut')->setFormTypeOption('choices', [
                 'Lu' => true,
                 'Non lu' => false,
             ]))
@@ -192,24 +146,8 @@ final class NotificationCrudController extends AbstractCrudController
             ->setFormat("dd/MM/yyyy - HH'h'mm");
         yield [] === $this->types ? TextField::new('type', 'Type') : ChoiceField::new('type', 'Type')->setChoices(array_flip($this->types));
         yield TextField::new('title', 'Titre');
-        yield BooleanField::new(self::ACTION_READ, 'Statut')
-            ->setTextAlign('left')
-            ->setFormTypeOption('row_attr', [
-                'custom-labels' => [
-                    'false' => 'notifications.status.unread',
-                    'true' => 'notifications.status.read',
-                ],
-            ])
-            ->setTemplatePath('@EAExtensions/notifications/fields/notification_status.html.twig');
-        yield BooleanField::new(self::ACTION_TREATMENT, 'Traitement')
-            ->setTextAlign('left')
-            ->setFormTypeOption('row_attr', [
-                'custom-labels' => [
-                    'false' => 'notifications.status.treatment_done',
-                    'true' => 'notifications.status.treatment_pending',
-                ],
-            ])
-            ->setTemplatePath('@EAExtensions/notifications/fields/notification_status.html.twig');
+        yield Field::new(self::ACTION_TREATMENT, 'Traitement')
+            ->setTemplatePath('@EAExtensions/notifications/fields/treatment.html.twig');
     }
 
     public function createIndexQueryBuilder(SearchDto $searchDto, EntityDto $entityDto, FieldCollection $fields, FilterCollection $filters): QueryBuilder
@@ -240,5 +178,94 @@ final class NotificationCrudController extends AbstractCrudController
             $entityManager->remove($treatment);
             $entityManager->flush();
         }
+    }
+
+    #[AdminRoute('/mark-as-read', name: 'mark_as_read', options: ['methods' => ['POST']])]
+    public function markAsRead(Request $request): RedirectResponse
+    {
+        $this->notificationManager->setRead(true, ...$this->notificationsToUpdate($request, self::ACTION_MARK_AS_READ));
+
+        return $this->redirectBack($request);
+    }
+
+    #[AdminRoute('/mark-as-unread', name: 'mark_as_unread', options: ['methods' => ['POST']])]
+    public function markAsUnread(Request $request): RedirectResponse
+    {
+        $this->notificationManager->setRead(false, ...$this->notificationsToUpdate($request, self::ACTION_MARK_AS_UNREAD));
+
+        // back on the detail page, it would be read again
+        return $this->redirect($this->adminUrlGenerator->unsetAll()->setController(self::class)->setAction(Action::INDEX)->generateUrl());
+    }
+
+    #[AdminRoute('/mark-as-treated', name: 'mark_as_treated', options: ['methods' => ['POST']])]
+    public function markAsTreated(Request $request): RedirectResponse
+    {
+        $this->notificationManager->setTreatmentPending(false, ...$this->notificationsToUpdate($request, self::ACTION_MARK_AS_TREATED));
+
+        return $this->redirectBack($request);
+    }
+
+    #[AdminRoute('/mark-as-pending', name: 'mark_as_pending', options: ['methods' => ['POST']])]
+    public function markAsPending(Request $request): RedirectResponse
+    {
+        $this->notificationManager->setTreatmentPending(true, ...$this->notificationsToUpdate($request, self::ACTION_MARK_AS_PENDING));
+
+        return $this->redirectBack($request);
+    }
+
+    private function statusAction(string $name, string $icon): Action
+    {
+        return Action::new($name, new TranslatableMessage('notifications.actions.'.$name, domain: 'EAExtensionsBundle'), $icon)
+            ->linkToCrudAction($name)
+            ->asPrimaryAction()
+        ;
+    }
+
+    /**
+     * Posts the same CSRF token as the batch action of the same name.
+     */
+    private function detailStatusAction(string $name, string $icon): Action
+    {
+        return $this->statusAction($name, $icon)
+            ->linkToUrl(fn (Notification $notification): string => $this->adminUrlGenerator
+                ->unsetAll()
+                ->setController(self::class)
+                ->setAction($name)
+                ->setEntityId($notification->getId())
+                ->set(EA::BATCH_ACTION_CSRF_TOKEN, $this->csrfTokenManager->getToken($this->csrfTokenId($name))->getValue())
+                ->generateUrl())
+            ->renderAsForm()
+        ;
+    }
+
+    /**
+     * The notifications of a batch action, or the one of the detail page.
+     *
+     * @return list<Notification>
+     */
+    private function notificationsToUpdate(Request $request, string $action): array
+    {
+        $token = $request->request->getString(EA::BATCH_ACTION_CSRF_TOKEN, $request->query->getString(EA::BATCH_ACTION_CSRF_TOKEN));
+        if (!$this->isCsrfTokenValid($this->csrfTokenId($action), $token)) {
+            throw $this->createAccessDeniedException('Invalid CSRF token.');
+        }
+
+        $ids = $request->request->all(EA::BATCH_ACTION_ENTITY_IDS) ?: [$request->query->get(EA::ENTITY_ID)];
+        $notifications = $this->notificationRepository->findBy(['id' => $ids]);
+        foreach ($notifications as $notification) {
+            $this->denyAccessUnlessGranted(NotificationVoter::IS_RELATED, $notification);
+        }
+
+        return $notifications;
+    }
+
+    private function csrfTokenId(string $action): string
+    {
+        return 'ea-batch-action-'.$action.'-'.Notification::class;
+    }
+
+    private function redirectBack(Request $request): RedirectResponse
+    {
+        return $this->redirect($request->headers->get('referer') ?? $this->adminUrlGenerator->unsetAll()->setController(self::class)->setAction(Action::INDEX)->generateUrl());
     }
 }

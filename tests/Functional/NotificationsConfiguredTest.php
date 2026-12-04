@@ -46,7 +46,7 @@ final class NotificationsConfiguredTest extends AbstractFunctionalTestCase
 
         self::assertResponseIsSuccessful();
         self::assertSame('Validation - Needs validation', trim($crawler->filter('.form-fieldset-title-content')->text()));
-        self::assertStringContainsString('15/01/26 - 13h00', $crawler->filter('.form-fieldset-title')->text());
+        self::assertStringContainsString('15/01/26 - 13h00', $crawler->filter('.card-body')->text());
     }
 
     private function sendNotification(string $type, string $title): Notification

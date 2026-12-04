@@ -89,4 +89,34 @@ final class NotificationsCustomCrudTest extends AbstractFunctionalTestCase
         $listener = static::getContainer()->get(RecordingNotificationEventListener::class);
         self::assertCount(1, $listener->treatmentChangedEvents);
     }
+
+    public function testTogglingTreatmentOnANotificationWithoutOneIsDenied(): void
+    {
+        $admin = new FixtureNotificationRecipient('admin');
+        /** @var EntityManagerInterface $entityManager */
+        $entityManager = static::getContainer()->get(EntityManagerInterface::class);
+        $entityManager->persist($admin);
+        $entityManager->flush();
+
+        /** @var NotificationManager $manager */
+        $manager = static::getContainer()->get(NotificationManager::class);
+        [$withTreatment] = $manager->send(new Notification('validation', 'Needs action')->addTreatment(), [$admin], flush: true);
+        [$withoutTreatment] = $manager->send(new Notification('information', 'Nothing to treat'), [$admin], flush: true);
+
+        $this->client->loginUser(new InMemoryUser('admin', 'admin', ['ROLE_ADMIN']));
+        $crawler = $this->client->request('GET', $this->crudUrl(FixtureNotificationCrudController::class));
+        $toggleUrl = (string) $crawler->filter('tr[data-id="'.$withTreatment->getId().'"] td[data-column="treatment.pending"] input[data-toggle-url]')->attr('data-toggle-url');
+
+        parse_str((string) parse_url($toggleUrl, \PHP_URL_QUERY), $query);
+        \assert(\is_string($query['csrfToken']));
+        $forgedUrl = $this->crudUrl(FixtureNotificationCrudController::class, Action::EDIT, [
+            'entityId' => (string) $withoutTreatment->getId(),
+            'fieldName' => NotificationCrudController::ACTION_TREATMENT,
+            'csrfToken' => $query['csrfToken'],
+        ]);
+
+        $this->client->request('PATCH', $forgedUrl.'&newValue=false', server: ['HTTP_X-Requested-With' => 'XMLHttpRequest']);
+
+        self::assertResponseStatusCodeSame(403);
+    }
 }

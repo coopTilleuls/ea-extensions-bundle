@@ -63,9 +63,11 @@
     border-color: var(--bs-alert-color);
 }
 
-/* From EasyAdmin 5.9, .ea-switch-check (the wrapper notification_status.html.twig puts around
-   the switch and its "Lu"/"Non lu" label) is a flex row, which ignores the centered text-align
-   of a boolean column. No effect on earlier versions, where the wrapper isn't a flex container. */
-.datagrid td.field-boolean .ea-switch-check {
-    justify-content: center;
+.ea-extensions-notification-icon-badge {
+    width: 40px;
+    height: 40px;
+}
+
+.table tbody tr[data-read="false"] td {
+    font-weight: bold;
 }

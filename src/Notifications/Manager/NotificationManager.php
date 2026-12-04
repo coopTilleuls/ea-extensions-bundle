@@ -9,6 +9,8 @@ use CoopTilleuls\Bundle\EAExtensionsBundle\Notifications\Entity\Notification;
 use CoopTilleuls\Bundle\EAExtensionsBundle\Notifications\Event\AfterNotificationPersistedEvent;
 use CoopTilleuls\Bundle\EAExtensionsBundle\Notifications\Event\BeforeNotificationPersistedEvent;
 use CoopTilleuls\Bundle\EAExtensionsBundle\Notifications\Event\BeforeNotificationPublishedEvent;
+use CoopTilleuls\Bundle\EAExtensionsBundle\Notifications\Event\NotificationMarkedAsReadEvent;
+use CoopTilleuls\Bundle\EAExtensionsBundle\Notifications\Event\NotificationTreatmentChangedEvent;
 use CoopTilleuls\Bundle\EAExtensionsBundle\Notifications\Publisher\NotificationPublisherInterface;
 use CoopTilleuls\Bundle\EAExtensionsBundle\Notifications\Recipient\NotificationDigestRecipientInterface;
 use CoopTilleuls\Bundle\EAExtensionsBundle\Notifications\Recipient\NotificationRecipientInterface;
@@ -83,6 +85,45 @@ class NotificationManager
     {
         foreach ($notifications as $notification) {
             $this->publishOne($notification);
+        }
+    }
+
+    /**
+     * Dispatches NotificationMarkedAsReadEvent once saved, only for the notifications whose state changed.
+     */
+    public function setRead(bool $read, Notification ...$notifications): void
+    {
+        $changed = array_filter($notifications, static fn (Notification $notification): bool => $read !== $notification->isRead());
+        foreach ($changed as $notification) {
+            $notification->setRead($read);
+        }
+        $this->entityManager->flush();
+
+        if ($read) {
+            foreach ($changed as $notification) {
+                $this->eventDispatcher->dispatch(new NotificationMarkedAsReadEvent($notification));
+            }
+        }
+    }
+
+    /**
+     * Dispatches NotificationTreatmentChangedEvent once saved, only for the notifications whose state changed.
+     */
+    public function setTreatmentPending(bool $pending, Notification ...$notifications): void
+    {
+        $changed = [];
+        foreach ($notifications as $notification) {
+            $treatment = $notification->getTreatment();
+            // a shared treatment changes, and dispatches, once
+            if (null !== $treatment && $pending !== $treatment->isPending()) {
+                $treatment->setPending($pending);
+                $changed[] = $notification;
+            }
+        }
+        $this->entityManager->flush();
+
+        foreach ($changed as $notification) {
+            $this->eventDispatcher->dispatch(new NotificationTreatmentChangedEvent($notification));
         }
     }
 

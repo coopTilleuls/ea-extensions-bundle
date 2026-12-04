@@ -1,10 +1,9 @@
 import { Controller } from '@hotwired/stimulus'
+import '../styles/notifications.css';
 
 /**
- * Keeps the notification-bar unread badge in sync: on load, when a new notification arrives over
- * Mercure, and when a notification's status is toggled from the CRUD (ea-extensions--notification-
- * toggle, wired via a window-level custom event so it works regardless of where the toggled switch
- * lives in the DOM).
+ * Keeps the notification-bar unread badge in sync: on load, and when a new notification arrives over
+ * Mercure.
  * Targets:
  *   - count: the count badge in the notification bar
  */

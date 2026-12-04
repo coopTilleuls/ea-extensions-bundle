@@ -11,10 +11,14 @@ return [
     ],
     'notifications' => [
         'status' => [
-            'read' => 'Read',
-            'unread' => 'Unread',
             'treatment_done' => 'Request handled',
             'treatment_pending' => 'Not handled',
+        ],
+        'actions' => [
+            'markAsRead' => 'Mark as read',
+            'markAsUnread' => 'Mark as unread',
+            'markAsTreated' => 'Mark as handled',
+            'markAsPending' => 'Mark as to handle',
         ],
         'bar' => [
             'label' => 'Notifications',

@@ -7,17 +7,27 @@
             <div class="col">
                 <div class="card">
                     <div class="card-body">
-                        <div class="form-fieldset-header py-0 px-0">
+                        <div class="form-fieldset-header gap-3 mb-3 p-0">
+                            <span class="badge badge-warning rounded-circle d-flex justify-content-center align-items-center flex-shrink-0 ea-extensions-notification-icon-badge ea-extensions-notification-icon-badge--{{ notification.type }}">
+                                <i class="fa-solid fa-bell"></i>
+                            </span>
                             <div class="form-fieldset-title">
-                                <h2 class="not-collapsible form-fieldset-title-content">
+                                <h2 class="not-collapsible form-fieldset-title-content mb-0">
                                     {{ ea_extensions_notification_type_label(notification.type)|trans }} - {{ notification.title }}
                                 </h2>
-                                <p class="text-secondary fw-medium"><i class="fa-solid fa-calendar"></i> {{ notification.date|date('d/m/y - H\\hi', ea().crud.timezone) }}</p>
-                                {% if notification.contentKey %}
-                                    <p>{{ notification.contentKey|trans(notification.contentParams ?? {})|nl2br|raw }}</p>
-                                {% endif %}
                             </div>
                         </div>
+                        <p class="text-secondary fw-medium"><i class="fa-solid fa-calendar"></i> {{ notification.date|date('d/m/y - H\\hi', ea().crud.timezone) }}</p>
+                        {% if notification.treatment and not notification.treatment.pending %}
+                            <p>
+                                <span class="badge rounded-pill badge-success">
+                                    <i class="fa fa-fw fa-circle-check"></i> {{ 'notifications.status.treatment_done'|trans({}, 'EAExtensionsBundle', 'fr') }}
+                                </span>
+                            </p>
+                        {% endif %}
+                        {% if notification.contentKey %}
+                            <p>{{ notification.contentKey|trans(notification.contentParams ?? {})|nl2br|raw }}</p>
+                        {% endif %}
                         {% if notification.component and notification.displayInNewCard == false %}
                             {{ component(notification.component, notification.componentParams) }}
                         {% endif %}

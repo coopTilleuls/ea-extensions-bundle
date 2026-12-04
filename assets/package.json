@@ -57,15 +57,9 @@
                 "fetch": "lazy",
                 "enabled": false
             },
-            "notification-toggle": {
-                "main": "../public/controllers/notification_toggle_controller.js",
-                "name": "ea-extensions--notification-toggle",
-                "fetch": "lazy",
-                "enabled": false
-            },
-            "notification-toggle-label": {
-                "main": "../public/controllers/notification_toggle_label_controller.js",
-                "name": "ea-extensions--notification-toggle-label",
+            "notification-batch-actions": {
+                "main": "../public/controllers/notification_batch_actions_controller.js",
+                "name": "ea-extensions--notification-batch-actions",
                 "fetch": "lazy",
                 "enabled": false
             },

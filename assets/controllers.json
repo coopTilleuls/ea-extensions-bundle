@@ -37,11 +37,7 @@
                 "enabled": true,
                 "fetch": "lazy"
             },
-            "notification-toggle": {
-                "enabled": true,
-                "fetch": "lazy"
-            },
-            "notification-toggle-label": {
+            "notification-batch-actions": {
                 "enabled": true,
                 "fetch": "lazy"
             },

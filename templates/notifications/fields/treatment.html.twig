@@ -1,0 +1,3 @@
+{% if field.value is not null %}
+    {{ ('notifications.status.treatment_' ~ (field.value ? 'pending' : 'done'))|trans({}, 'EAExtensionsBundle', 'fr') }}
+{% endif %}
