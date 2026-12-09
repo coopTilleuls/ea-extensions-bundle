@@ -146,6 +146,16 @@ final class EAExtensionsBundle extends AbstractBundle
                         ->integerNode('threshold')->defaultValue(300)->min(0)->end()
                     ->end()
                 ->end()
+                ->arrayNode('dashboard_search')
+                    ->addDefaultsIfNotSet()
+                    ->children()
+                        ->booleanNode('enabled')->defaultFalse()->end()
+                        ->arrayNode('dashboards')
+                            ->info('Dashboard controllers the search is limited to. Empty: every dashboard.')
+                            ->scalarPrototype()->cannotBeEmpty()->end()
+                        ->end()
+                    ->end()
+                ->end()
             ->end()
         ;
     }
@@ -340,6 +350,12 @@ final class EAExtensionsBundle extends AbstractBundle
             $builder->setParameter('coop_tilleuls_ea_extensions.back_to_top.threshold', $config['back_to_top']['threshold']);
 
             $container->import('../config/back_to_top_services.php');
+        }
+
+        if ($config['dashboard_search']['enabled']) {
+            $builder->setParameter('coop_tilleuls_ea_extensions.dashboard_search.dashboards', $config['dashboard_search']['dashboards']);
+
+            $container->import('../config/dashboard_search_services.php');
         }
     }
 }

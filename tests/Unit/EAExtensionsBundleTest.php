@@ -106,6 +106,14 @@ final class EAExtensionsBundleTest extends TestCase
         self::assertSame(300, $config['threshold']);
     }
 
+    public function testDashboardSearchIsDisabledByDefault(): void
+    {
+        $config = $this->processDefaultConfig()['dashboard_search'];
+
+        self::assertFalse($config['enabled']);
+        self::assertSame([], $config['dashboards']);
+    }
+
     public function testNegativeBackToTopThresholdIsRejected(): void
     {
         $bundle = new EAExtensionsBundle();

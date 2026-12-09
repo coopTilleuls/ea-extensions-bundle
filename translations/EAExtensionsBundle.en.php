@@ -47,4 +47,10 @@ return [
     'back_to_top' => [
         'label' => 'Back to top',
     ],
+    'dashboard_search' => [
+        'target' => 'In: %target%',
+        'target_label' => 'Search in',
+        'query_label' => 'Search',
+        'submit' => 'Search',
+    ],
 ];

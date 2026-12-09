@@ -1,0 +1,23 @@
+{# Optional: `placeholder`, the search input's placeholder (translation key or text). #}
+{% set targets = ea_extensions_dashboard_search_targets() %}
+{% if targets is not empty %}
+    <form action="{{ path(ea().dashboardRouteName ~ '_ea_extensions_dashboard_search') }}" method="get" role="search"
+          class="ea-extensions-dashboard-search d-flex flex-column flex-sm-row gap-2 mb-4">
+        <div class="input-group flex-grow-1">
+            {# fixed width, so a long target label never squeezes the search input #}
+            <select name="target" class="form-select" style="flex: 0 0 auto; width: min(440px, 45%)"
+                    aria-label="{{ 'dashboard_search.target_label'|trans(domain: 'EAExtensionsBundle') }}">
+                {% for target in targets %}
+                    <option value="{{ target.key }}">{{ 'dashboard_search.target'|trans({'%target%': target.label|trans}, 'EAExtensionsBundle') }}</option>
+                {% endfor %}
+            </select>
+            <input type="search" name="query" class="form-control" spellcheck="false" autocorrect="off"
+                   aria-label="{{ 'dashboard_search.query_label'|trans(domain: 'EAExtensionsBundle') }}"
+                   {%- if placeholder is defined %} placeholder="{{ placeholder|trans }}"{% endif %}>
+        </div>
+        <button type="submit" class="btn btn-primary text-nowrap flex-shrink-0 px-4">
+            <twig:ea:Icon name="internal:search" class="me-1" />
+            {{ 'dashboard_search.submit'|trans(domain: 'EAExtensionsBundle') }}
+        </button>
+    </form>
+{% endif %}

@@ -60,6 +60,12 @@ final class FixtureDashboardController extends AbstractDashboardController
         return $this->render('@EasyAdmin/page/content.html.twig');
     }
 
+    #[AdminRoute('/dashboard-search-page', name: 'dashboard_search_page')]
+    public function dashboardSearchPage(): Response
+    {
+        return $this->render('dashboard_search/page.html.twig');
+    }
+
     public function configureMenuItems(): iterable
     {
         yield MenuItem::linkToDashboard('Home');

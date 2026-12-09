@@ -104,6 +104,7 @@ class Kernel extends BaseKernel
                         'users' => [
                             'admin' => ['password' => 'admin', 'roles' => ['ROLE_ADMIN']],
                             'user' => ['password' => 'user', 'roles' => ['ROLE_USER']],
+                            'unrouted' => ['password' => 'unrouted', 'roles' => [FixtureDashboardSearchTargetProvider::UNROUTED_TARGET_ROLE]],
                         ],
                     ],
                 ],
@@ -146,6 +147,9 @@ class Kernel extends BaseKernel
             'back_to_top' => [
                 'enabled' => true,
                 'threshold' => 150,
+            ],
+            'dashboard_search' => [
+                'enabled' => true,
             ],
         ]);
 
@@ -190,6 +194,7 @@ class Kernel extends BaseKernel
         $services->set(RecordingNotificationEventListener::class)->public();
         $services->set(FixturePopoverController::class)->public();
         $services->set(FixtureNotificationRecipientResolver::class);
+        $services->set(FixtureDashboardSearchTargetProvider::class);
         $services->alias(NotificationRecipientResolverInterface::class, FixtureNotificationRecipientResolver::class);
     }
 

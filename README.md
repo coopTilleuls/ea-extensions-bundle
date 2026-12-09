@@ -111,6 +111,7 @@ configuration and any setup beyond the shared one above:
 | [Index-only search](docs/index-only-search.md) | top-bar search box on index pages only | no | none |
 | [Tab navigation](docs/tab-navigation.md) | "Previous tab" / "Next tab" buttons on tabbed forms | yes | none |
 | [Back to top](docs/back-to-top.md) | floating "Back to top" button | yes | none |
+| [Dashboard search](docs/dashboard-search.md) | search form for a dashboard page, opening a CRUD index with EasyAdmin's search applied | no | a target provider, a template include |
 | [Notifications](docs/notifications.md) | notification entity, CRUD, unread badge, optional real-time popover (Mercure) | yes | routes, menu item, recipient mapping, migration, layout include |
 
 ## JS controllers
