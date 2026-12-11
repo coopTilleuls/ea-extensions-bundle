@@ -1,4 +1,5 @@
 import { Controller } from '@hotwired/stimulus';
+import { clearItems, removeItems } from './utils/remove_tom_select_items.js';
 import waitForTomSelect from './utils/wait_for_tom_select.js';
 
 /**
@@ -64,16 +65,13 @@ export default class extends Controller {
         await waitForTomSelect(element);
 
         const removeOldItems = (newOptions = []) => {
+            const newIds = new Set(newOptions.map((option) => option.entityId));
+            const values = Array.isArray(element.tomselect.getValue()) ? element.tomselect.getValue() : [element.tomselect.getValue()];
+
+            // Removed first, so that clearOptions(), which keeps the options of selected items, drops theirs.
+            removeItems(element.tomselect, values.filter((item) => !newIds.has(item)));
             element.tomselect.clearOptions();
             element.tomselect.addOptions(newOptions);
-
-            const values = Array.isArray(element.tomselect.getValue()) ? element.tomselect.getValue() : [element.tomselect.getValue()];
-            const itemsToRemove = values.filter((item) => !newOptions.some((option) => item === option.entityId));
-
-            itemsToRemove.forEach((item) => {
-                element.tomselect.removeItem(item);
-                element.tomselect.removeOption(item);
-            });
             element.tomselect.off('load', removeOldItems);
         };
 
@@ -149,7 +147,7 @@ export default class extends Controller {
 
                     // To avoid disabling a field with an item selected
                     if (!formattedNewOptions[0] && element.disabled && !keepPrefilledValue) {
-                        element.tomselect.clear();
+                        clearItems(element.tomselect);
                     }
 
                     if (!formattedNewOptions[0]) {

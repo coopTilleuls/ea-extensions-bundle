@@ -1,7 +1,12 @@
 import { Application } from '@hotwired/stimulus';
 import { waitFor } from '@testing-library/dom';
 import { clearDOM, mountDOM } from '../stimulus-helpers';
+import { removeItems } from '../../../public/controllers/utils/remove_tom_select_items';
 import Controller from '../../../public/controllers/refresh_choices_on_related_field_change_controller';
+
+// The fake TomSelect below only mimics the public API: removing items in one pass is covered by
+// tests/Js/Utils/remove_tom_select_items.test.js.
+vi.mock('../../../public/controllers/utils/remove_tom_select_items', () => ({ clearItems: vi.fn(), removeItems: vi.fn() }));
 
 const IDENTIFIER = 'coop-tilleuls--ea-extensions--refresh-choices-on-related-field-change';
 
@@ -35,8 +40,6 @@ function createMockTomSelect({ value = '', items = [] } = {}) {
         clearOptions: vi.fn(),
         addOptions: vi.fn(),
         getValue: vi.fn(() => value),
-        removeItem: vi.fn(),
-        removeOption: vi.fn(),
         enable: vi.fn(),
         disable: vi.fn(),
         settings: {},
@@ -52,6 +55,7 @@ describe('refresh-choices-on-related-field-change controller', () => {
         application = undefined;
         clearDOM();
         delete global.fetch;
+        vi.clearAllMocks();
         vi.restoreAllMocks();
     });
 
@@ -277,7 +281,7 @@ describe('refresh-choices-on-related-field-change controller', () => {
             start();
 
             await waitFor(() => expect(fieldTomSelect.enable).toHaveBeenCalled());
-            fieldTomSelect.removeItem.mockClear();
+            removeItems.mockClear();
 
             global.fetch = vi.fn().mockResolvedValue({
                 json: vi.fn().mockResolvedValue({ results: [{ entityId: '1', text: 'One' }] }),
@@ -287,11 +291,11 @@ describe('refresh-choices-on-related-field-change controller', () => {
             await fieldTomSelect.settings.load('nu', callback);
 
             expect(callback).toHaveBeenCalledWith([{ entityId: '1', text: 'One' }]);
-            expect(fieldTomSelect.removeItem).not.toHaveBeenCalled();
+            expect(removeItems).not.toHaveBeenCalled();
 
             listenTomSelect.trigger('change', ['10']);
 
-            await waitFor(() => expect(fieldTomSelect.removeItem).toHaveBeenCalledWith('5'));
+            await waitFor(() => expect(removeItems).toHaveBeenCalledWith(fieldTomSelect, ['5']));
         });
     });
 

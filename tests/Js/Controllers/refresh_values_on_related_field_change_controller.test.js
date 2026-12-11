@@ -1,7 +1,12 @@
 import { Application } from '@hotwired/stimulus';
 import { waitFor } from '@testing-library/dom';
 import { clearDOM, mountDOM } from '../stimulus-helpers';
+import { clearItems } from '../../../public/controllers/utils/remove_tom_select_items';
 import Controller from '../../../public/controllers/refresh_values_on_related_field_change_controller';
+
+// The fake TomSelect below only mimics the public API: removing items in one pass is covered by
+// tests/Js/Utils/remove_tom_select_items.test.js.
+vi.mock('../../../public/controllers/utils/remove_tom_select_items', () => ({ clearItems: vi.fn(), removeItems: vi.fn() }));
 
 const IDENTIFIER = 'coop-tilleuls--ea-extensions--refresh-values-on-related-field-change';
 
@@ -34,12 +39,9 @@ function createMockTomSelect(initialValue = '') {
         clearOptions: vi.fn(),
         addOptions: vi.fn(),
         getValue: vi.fn(() => initialValue),
-        removeItem: vi.fn(),
-        removeOption: vi.fn(),
         enable: vi.fn(),
         disable: vi.fn(),
         lock: vi.fn(),
-        clear: vi.fn(),
         settings: {},
     };
     return mock;
@@ -55,6 +57,7 @@ describe('refresh-values-on-related-field-change controller', () => {
         application = undefined;
         clearDOM();
         delete global.fetch;
+        vi.clearAllMocks();
         vi.restoreAllMocks();
     });
 
@@ -344,7 +347,7 @@ describe('refresh-values-on-related-field-change controller', () => {
             setup({ listenValue: '', fetchResults });
 
             await waitFor(() => {
-                expect(fieldTomSelect.clear).toHaveBeenCalledTimes(1);
+                expect(clearItems).toHaveBeenCalledExactlyOnceWith(fieldTomSelect);
             });
             expect(fieldTomSelect.disable).toHaveBeenCalled();
         });
@@ -356,7 +359,7 @@ describe('refresh-values-on-related-field-change controller', () => {
                 expect(fieldTomSelect.addOptions.mock.calls.length).toBeGreaterThanOrEqual(2);
             });
 
-            expect(fieldTomSelect.clear).not.toHaveBeenCalled();
+            expect(clearItems).not.toHaveBeenCalled();
             expect(fieldTomSelect.disable).toHaveBeenCalled();
         });
 
@@ -373,7 +376,7 @@ describe('refresh-values-on-related-field-change controller', () => {
                 expect(fieldTomSelect.load.mock.calls.length).toBeGreaterThanOrEqual(2);
             });
             await new Promise((resolve) => setTimeout(resolve, 0));
-            expect(fieldTomSelect.clear).not.toHaveBeenCalled();
+            expect(clearItems).not.toHaveBeenCalled();
         });
 
         it('should clear the field once the listened field has had a value and is emptied', async () => {
@@ -390,7 +393,7 @@ describe('refresh-values-on-related-field-change controller', () => {
             listenTomSelect.trigger('change', ['']);
 
             await waitFor(() => {
-                expect(fieldTomSelect.clear).toHaveBeenCalledTimes(1);
+                expect(clearItems).toHaveBeenCalledExactlyOnceWith(fieldTomSelect);
             });
         });
     });
@@ -440,7 +443,7 @@ describe('refresh-values-on-related-field-change controller', () => {
                 expect(federationTomSelect.load.mock.calls.length).toBeGreaterThanOrEqual(2);
             });
             await new Promise((resolve) => setTimeout(resolve, 0));
-            expect(federationTomSelect.clear).not.toHaveBeenCalled();
+            expect(clearItems).not.toHaveBeenCalledWith(federationTomSelect);
         });
     });
 

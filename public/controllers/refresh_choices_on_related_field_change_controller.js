@@ -1,4 +1,5 @@
 import { Controller } from '@hotwired/stimulus';
+import { removeItems } from './utils/remove_tom_select_items.js';
 import waitForTomSelect from './utils/wait_for_tom_select.js';
 
 /**
@@ -199,19 +200,15 @@ export default class extends Controller {
             return;
         }
 
-        this.fieldTarget.tomselect.clearOptions();
-        this.fieldTarget.tomselect.addOptions(newOptions);
-
+        const newIds = new Set(newOptions.map((option) => option.entityId));
         const values = Array.isArray(this.fieldTarget.tomselect.getValue())
             ? this.fieldTarget.tomselect.getValue()
             : [this.fieldTarget.tomselect.getValue()];
 
-        const itemsToRemove = values.filter((item) => !newOptions.some((option) => item === option.entityId));
-
-        itemsToRemove.forEach((item) => {
-            this.fieldTarget.tomselect.removeItem(item);
-            this.fieldTarget.tomselect.removeOption(item);
-        });
+        // Removed first, so that clearOptions(), which keeps the options of selected items, drops theirs.
+        removeItems(this.fieldTarget.tomselect, values.filter((item) => !newIds.has(item)));
+        this.fieldTarget.tomselect.clearOptions();
+        this.fieldTarget.tomselect.addOptions(newOptions);
     }
 
     toggleSelectAllButton(active = false) {
