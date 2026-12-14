@@ -13,11 +13,19 @@ For a locally-populated field (fixed choices — including a plain `ChoiceField:
 which is still TomSelect-enhanced but has no remote endpoint), every already-known option is
 selected directly. For a field with a real remote [autocomplete endpoint](https://symfony.com/bundles/EasyAdminBundle/current/fields.html)
 (an `AssociationField`/`ChoiceField` with `data-ea-autocomplete-endpoint-url` set — that's what
-this controller actually checks for, not just `->autocomplete()`), an empty-query fetch is
-triggered first so options actually get selected from what that fetch returns — **if the
-endpoint paginates its results, only that first batch gets selected, not necessarily every
-entity that could ever match**. This is a real limitation of "select all" against a remote,
-paginated source, not something this controller can resolve on its own.
+this controller actually checks for, not just `->autocomplete()`), the empty query is loaded
+through the field's own `load` (EasyAdmin's, or the one a `refresh-*` controller sets), from its
+first page: whatever was on offer before (an earlier search, or only the selected items) is not
+what gets selected.
+
+## Pagination
+
+EasyAdmin paginates autocomplete endpoints (`next_page`, loaded on scroll by TomSelect's
+`virtual_scroll` plugin). "Select all" follows those pages: it loads the empty query page after
+page, selecting each one before loading the next, until the endpoint has no next page. The
+selection is made silently and a single `change` is triggered at the end, so listening
+controllers refresh once. Every page means one request: with an endpoint offering thousands of
+entities, consider whether "select all" is what the field needs.
 
 ## Markup
 

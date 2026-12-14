@@ -47,6 +47,32 @@ function createMockTomSelect(initialValue = '') {
     return mock;
 }
 
+// The part of TomSelect's virtual_scroll plugin (enabled by EasyAdmin on remote autocompletes) the
+// controller relies on.
+function withVirtualScroll(mock) {
+    let pagination = {};
+    mock.wrapper = document.createElement('div');
+    mock.setNextUrl = vi.fn((query, url) => {
+        pagination[query] = url;
+    });
+    mock.getUrl = vi.fn((query) => {
+        if (query in pagination) {
+            const nextUrl = pagination[query];
+            pagination[query] = false;
+
+            return nextUrl;
+        }
+        pagination = {};
+
+        return mock.settings.firstUrl(query);
+    });
+    mock.clearPagination = vi.fn(() => {
+        pagination = {};
+    });
+
+    return mock;
+}
+
 describe('refresh-values-on-related-field-change controller', () => {
     let fieldTomSelect;
     let listenTomSelect;
@@ -61,17 +87,20 @@ describe('refresh-values-on-related-field-change controller', () => {
         vi.restoreAllMocks();
     });
 
-    function setup({ emptyOnLoad, keepValueOnLoad, listenValue = '10', fetchResults = [], fetchError = false } = {}) {
+    function setup({ emptyOnLoad, keepValueOnLoad, defaultEnable, listenValue = '10', fetchResults = [], fetchJson, fetchError = false, virtualScroll = false } = {}) {
         const emptyOnLoadAttr = emptyOnLoad !== undefined
             ? ` data-${IDENTIFIER}-empty-on-load-value="${emptyOnLoad}"`
             : '';
         const keepValueOnLoadAttr = keepValueOnLoad !== undefined
             ? ` data-${IDENTIFIER}-keep-value-on-load-value="${keepValueOnLoad}"`
             : '';
+        const defaultEnableAttr = defaultEnable !== undefined
+            ? ` data-${IDENTIFIER}-default-enable-value="${defaultEnable}"`
+            : '';
 
         const container = mountDOM(`
             <div data-controller="${IDENTIFIER}"
-                data-${IDENTIFIER}-listen-value="organisation"${emptyOnLoadAttr}${keepValueOnLoadAttr}>
+                data-${IDENTIFIER}-listen-value="organisation"${emptyOnLoadAttr}${keepValueOnLoadAttr}${defaultEnableAttr}>
                 <select name="form[field]"
                     data-${IDENTIFIER}-target="field"
                     data-ea-autocomplete-endpoint-url="https://example.com/autocomplete">
@@ -90,6 +119,9 @@ describe('refresh-values-on-related-field-change controller', () => {
         const listenElement = container.querySelector('[name="form[organisation]"]');
 
         fieldTomSelect = createMockTomSelect();
+        if (virtualScroll) {
+            withVirtualScroll(fieldTomSelect);
+        }
         listenTomSelect = createMockTomSelect(listenValue);
 
         fieldTomSelect.disable = vi.fn(() => { fieldElement.disabled = true; });
@@ -103,7 +135,7 @@ describe('refresh-values-on-related-field-change controller', () => {
         } else {
             global.fetch = vi.fn().mockResolvedValue({
                 ok: true,
-                json: vi.fn().mockResolvedValue({ results: fetchResults }),
+                json: vi.fn().mockResolvedValue(fetchJson ?? { results: fetchResults }),
             });
         }
 
@@ -460,6 +492,81 @@ describe('refresh-values-on-related-field-change controller', () => {
                 { entityId: '1', text: 'Option A' },
                 { entityId: '2', text: 'Option B' },
             ]);
+        });
+    });
+
+    describe('empty listened field', () => {
+        it('should not fetch anything while the target is disabled', async () => {
+            setup({ listenValue: '', fetchResults: [{ entityId: '1', text: 'Option A' }] });
+
+            await waitFor(() => {
+                expect(clearItems).toHaveBeenCalledExactlyOnceWith(fieldTomSelect);
+            });
+            expect(global.fetch).not.toHaveBeenCalled();
+        });
+
+        it('should fetch the unfiltered list when defaultEnable is set', async () => {
+            setup({ listenValue: '', defaultEnable: 'true', fetchResults: [{ entityId: '3', text: 'New' }] });
+
+            await waitFor(() => {
+                expect(global.fetch).toHaveBeenCalled();
+            });
+            const url = new URL(global.fetch.mock.calls[0][0]);
+            expect(url.searchParams.getAll('filtered_id[]')).toEqual([]);
+        });
+    });
+
+    describe('pagination', () => {
+        const nextPage = 'https://example.com/autocomplete?filtered_id%5B%5D=10&page=2';
+
+        async function setupFirstPage() {
+            setup({
+                virtualScroll: true,
+                fetchJson: { results: [{ entityId: '3', text: 'Page 1' }], next_page: nextPage },
+            });
+
+            await waitFor(() => {
+                expect(fieldTomSelect.setNextUrl).toHaveBeenCalledWith('', nextPage);
+            });
+        }
+
+        it('should load the next page, still filtered, when the dropdown is scrolled', async () => {
+            await setupFirstPage();
+            global.fetch.mockClear();
+
+            await new Promise((resolve) => fieldTomSelect.settings.load('', resolve));
+
+            expect(global.fetch).toHaveBeenCalledWith(nextPage);
+        });
+
+        it('should store no next page after the last one', async () => {
+            setup({ virtualScroll: true, fetchJson: { results: [{ entityId: '3', text: 'Page 1' }], next_page: null } });
+
+            await waitFor(() => {
+                expect(fieldTomSelect.setNextUrl).toHaveBeenCalledWith('', null);
+            });
+        });
+
+        it('should start again from the first page when the listened field changes', async () => {
+            await setupFirstPage();
+            global.fetch.mockClear();
+            fieldTomSelect.clearPagination.mockClear();
+
+            listenTomSelect.trigger('change', ['20']);
+
+            await waitFor(() => {
+                expect(global.fetch).toHaveBeenCalled();
+            });
+            expect(fieldTomSelect.clearPagination).toHaveBeenCalled();
+            const url = new URL(global.fetch.mock.calls[0][0]);
+            expect(url.searchParams.getAll('filtered_id[]')).toEqual(['20']);
+            expect(url.searchParams.has('page')).toBe(false);
+        });
+
+        it('should keep TomSelect from preloading the stored next page on focus', async () => {
+            await setupFirstPage();
+
+            expect(fieldTomSelect.wrapper.classList.contains('preloaded')).toBe(true);
         });
     });
 });

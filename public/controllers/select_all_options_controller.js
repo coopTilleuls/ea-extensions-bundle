@@ -11,13 +11,13 @@ import { Controller } from '@hotwired/stimulus';
  *        enough, see the example below).
  *
  * For a locally-populated field, every already-known option is selected directly. For a
- * TomSelect autocomplete field (remote results), an empty-query fetch is triggered first so
- * options actually get selected from what that fetch returns — if the endpoint paginates, only
- * that first batch is selected, not every entity that could ever match.
+ * TomSelect autocomplete field (remote results), the empty query is loaded page after page
+ * through the field's own `load` (EasyAdmin's, or a refresh-* controller's), each page being
+ * selected before the next one loads, until the endpoint has no next page.
  */
 /* stimulusFetch: 'lazy' */
 export default class extends Controller {
-    selectAll(event) {
+    async selectAll(event) {
         event.preventDefault();
 
         const element = event.currentTarget.parentElement.querySelector('select');
@@ -25,9 +25,7 @@ export default class extends Controller {
             return;
         }
 
-        const addEveryKnownOption = () => {
-            Object.keys(element.tomselect.options).forEach((key) => element.tomselect.addItem(key));
-        };
+        const { tomselect } = element;
 
         // A field can carry `data-ea-widget="ea-autocomplete"` (TomSelect-enhanced UI) while
         // still being backed by a fixed, local choice list rather than a remote endpoint — a
@@ -35,30 +33,80 @@ export default class extends Controller {
         // endpoint URL has a TomSelect `load` callback capable of returning anything from an
         // empty-query fetch; branch on that presence, not on the widget marker.
         if (!element.dataset.eaAutocompleteEndpointUrl) {
-            addEveryKnownOption();
+            addKnownOptions(tomselect);
+            tomselect.updateOriginalInput();
+
             return;
         }
 
-        // Flagging the element itself (rather than a controller instance property) so this
-        // works the same way regardless of how many "select all" buttons/fields this single
-        // controller instance ends up handling.
-        const onResultsLoaded = () => {
-            addEveryKnownOption();
-
-            if (element.classList.contains('select-all-pending-load')) {
-                element.classList.remove('select-all-pending-load');
-                element.tomselect.close();
-                element.tomselect.off('load', onResultsLoaded);
-            }
-        };
-
-        if (element.tomselect.currentResults?.query === '') {
-            onResultsLoaded();
+        // Flagged on the element: a second click while the pages load would start a second loop.
+        if (element.classList.contains('select-all-pending-load')) {
             return;
         }
 
         element.classList.add('select-all-pending-load');
-        element.tomselect.on('load', onResultsLoaded);
-        element.tomselect.load('');
+        try {
+            await selectEveryPage(tomselect);
+        } finally {
+            element.classList.remove('select-all-pending-load');
+            tomselect.close();
+        }
     }
+}
+
+/**
+ * The options on offer may be a stale search, or only the server-rendered selection: the empty
+ * query is loaded again from its first page, bypassing TomSelect's cache of loaded searches and
+ * the `virtual_scroll` pagination of an earlier load, both of which would block it. While the
+ * plugin stores a next page for the empty query, `canLoad('')` stays true and the next
+ * `load('')` fetches that page; selected options survive the plugin's reset of the list between
+ * two pages.
+ */
+async function selectEveryPage(tomselect) {
+    delete tomselect.loadedSearches?.[''];
+    tomselect.clearPagination?.();
+
+    let knownCount = -1;
+    while (tomselect.canLoad('')) {
+        await loadEmptyQuery(tomselect);
+        addKnownOptions(tomselect);
+
+        // A `load` that stores no next page (a refresh-* controller's, without the plugin) never
+        // marks the search as loaded: stop once a page brings nothing new.
+        const count = Object.keys(tomselect.options).length;
+        if (count === knownCount) {
+            break;
+        }
+        knownCount = count;
+    }
+
+    // Selected silently page after page: listeners (refresh-* controllers) refresh only once.
+    tomselect.updateOriginalInput();
+}
+
+function loadEmptyQuery(tomselect) {
+    return new Promise((resolve) => {
+        const onLoad = () => {
+            tomselect.off('load', onLoad);
+            resolve();
+        };
+        tomselect.on('load', onLoad);
+        tomselect.load('');
+    });
+}
+
+/**
+ * addItem() re-renders the dropdown and syncs the `<select>` on every item: quadratic over
+ * hundreds of options, enough to freeze the page. `isPending` defers that work to the end of the
+ * batch.
+ */
+function addKnownOptions(tomselect) {
+    tomselect.isPending = true;
+    try {
+        Object.keys(tomselect.options).forEach((value) => tomselect.addItem(value, true));
+    } finally {
+        tomselect.isPending = false;
+    }
+
+    tomselect.refreshState();
 }

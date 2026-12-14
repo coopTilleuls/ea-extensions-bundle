@@ -122,7 +122,7 @@ describe('refresh-choices-on-related-field-change controller', () => {
             listenElement.remove();
 
             const warnSpy = vi.spyOn(console, 'warn').mockImplementation(() => {});
-            global.fetch = vi.fn().mockResolvedValue({ json: vi.fn().mockResolvedValue({ results: [] }) });
+            global.fetch = vi.fn().mockResolvedValue({ ok: true, json: vi.fn().mockResolvedValue({ results: [] }) });
 
             start();
 
@@ -141,6 +141,7 @@ describe('refresh-choices-on-related-field-change controller', () => {
             listenElement.tomselect = listenTomSelect;
 
             global.fetch = vi.fn().mockResolvedValue({
+                ok: true,
                 json: vi.fn().mockResolvedValue({ results: [{ entityId: '1', text: 'One' }] }),
             });
 
@@ -173,7 +174,7 @@ describe('refresh-choices-on-related-field-change controller', () => {
             fieldElement.tomselect = createMockTomSelect();
             listenElement.tomselect = createMockTomSelect({ value: '10', items: ['10'] });
 
-            global.fetch = vi.fn().mockResolvedValue({ json: vi.fn().mockResolvedValue({ results: [] }) });
+            global.fetch = vi.fn().mockResolvedValue({ ok: true, json: vi.fn().mockResolvedValue({ results: [] }) });
 
             start();
 
@@ -190,7 +191,7 @@ describe('refresh-choices-on-related-field-change controller', () => {
             fieldElement.tomselect = fieldTomSelect;
             listenElement.tomselect = createMockTomSelect({ value: '10', items: ['10'] });
 
-            global.fetch = vi.fn().mockResolvedValue({ json: vi.fn().mockResolvedValue({ results: [] }) });
+            global.fetch = vi.fn().mockResolvedValue({ ok: true, json: vi.fn().mockResolvedValue({ results: [] }) });
 
             start();
 
@@ -205,6 +206,55 @@ describe('refresh-choices-on-related-field-change controller', () => {
 
             const url = new URL(global.fetch.mock.calls[1][0]);
             expect(url.searchParams.get('query')).toBe('café du monde');
+        });
+
+        it('intersects every page of the listened field results', async () => {
+            const { fieldElement, listenElement } = mountSingleField();
+            const fieldTomSelect = createMockTomSelect();
+            fieldElement.tomselect = fieldTomSelect;
+            listenElement.tomselect = createMockTomSelect({ value: '10', items: ['10'] });
+
+            const nextPage = 'https://example.com/autocomplete?filtered_id%5B%5D=10&page=2';
+            global.fetch = vi.fn((url) => Promise.resolve({
+                ok: true,
+                json: vi.fn().mockResolvedValue(url === nextPage
+                    ? { results: [{ entityId: '2', text: 'Two' }], next_page: null }
+                    : { results: [{ entityId: '1', text: 'One' }], next_page: nextPage }),
+            }));
+
+            start();
+
+            await waitFor(() => {
+                expect(fieldTomSelect.addOptions).toHaveBeenCalledWith([
+                    { entityId: '1', text: 'One' },
+                    { entityId: '2', text: 'Two' },
+                ]);
+            });
+            expect(global.fetch).toHaveBeenCalledWith(nextPage);
+        });
+
+        it('offers nothing rather than an intersection missing a page that failed', async () => {
+            const { fieldElement, listenElement } = mountSingleField();
+            const fieldTomSelect = createMockTomSelect();
+            fieldElement.tomselect = fieldTomSelect;
+            listenElement.tomselect = createMockTomSelect({ value: '10', items: ['10'] });
+            const consoleError = vi.spyOn(console, 'error').mockImplementation(() => {});
+
+            const nextPage = 'https://example.com/autocomplete?filtered_id%5B%5D=10&page=2';
+            // An error with a JSON body: read as a page, it has no results and no next page, so the
+            // intersection would silently stop at the first page.
+            global.fetch = vi.fn((url) => Promise.resolve(url === nextPage
+                ? { ok: false, status: 403, json: vi.fn().mockResolvedValue({ message: 'Access Denied.' }) }
+                : {
+                    ok: true,
+                    json: vi.fn().mockResolvedValue({ results: [{ entityId: '1', text: 'One' }], next_page: nextPage }),
+                }));
+
+            start();
+
+            await waitFor(() => expect(consoleError).toHaveBeenCalledWith('Error fetching results:', expect.any(Error)));
+            expect(global.fetch).toHaveBeenCalledWith(nextPage);
+            expect(fieldTomSelect.addOptions).not.toHaveBeenCalledWith([{ entityId: '1', text: 'One' }]);
         });
 
         it('disables the target when the listened field has no selected items', async () => {
@@ -231,7 +281,7 @@ describe('refresh-choices-on-related-field-change controller', () => {
             fieldElement.tomselect = fieldTomSelect;
             listenElement.tomselect = listenTomSelect;
 
-            global.fetch = vi.fn().mockResolvedValue({ json: vi.fn().mockResolvedValue({ results: [] }) });
+            global.fetch = vi.fn().mockResolvedValue({ ok: true, json: vi.fn().mockResolvedValue({ results: [] }) });
 
             start();
 
@@ -253,7 +303,7 @@ describe('refresh-choices-on-related-field-change controller', () => {
             fieldElement.tomselect = fieldTomSelect;
             listenElement.tomselect = createMockTomSelect({ value: '10', items: ['10'] });
 
-            global.fetch = vi.fn().mockResolvedValue({ json: vi.fn().mockResolvedValue({ results: [] }) });
+            global.fetch = vi.fn().mockResolvedValue({ ok: true, json: vi.fn().mockResolvedValue({ results: [] }) });
 
             start();
 
@@ -275,6 +325,7 @@ describe('refresh-choices-on-related-field-change controller', () => {
             listenElement.tomselect = listenTomSelect;
 
             global.fetch = vi.fn().mockResolvedValue({
+                ok: true,
                 json: vi.fn().mockResolvedValue({ results: [{ entityId: '5', text: 'Five' }] }),
             });
 
@@ -284,6 +335,7 @@ describe('refresh-choices-on-related-field-change controller', () => {
             removeItems.mockClear();
 
             global.fetch = vi.fn().mockResolvedValue({
+                ok: true,
                 json: vi.fn().mockResolvedValue({ results: [{ entityId: '1', text: 'One' }] }),
             });
 
@@ -312,6 +364,7 @@ describe('refresh-choices-on-related-field-change controller', () => {
             // Deliberately NOT set yet: listenElement.tomselect
 
             global.fetch = vi.fn().mockResolvedValue({
+                ok: true,
                 json: vi.fn().mockResolvedValue({ results: [{ entityId: '1', text: 'One' }] }),
             });
 
@@ -374,6 +427,7 @@ describe('refresh-choices-on-related-field-change controller', () => {
 
             global.fetch = vi.fn()
                 .mockResolvedValueOnce({
+                    ok: true,
                     json: vi.fn().mockResolvedValue({
                         results: [
                             { entityId: '1', text: 'One' },
@@ -382,6 +436,7 @@ describe('refresh-choices-on-related-field-change controller', () => {
                     }),
                 })
                 .mockResolvedValueOnce({
+                    ok: true,
                     json: vi.fn().mockResolvedValue({
                         results: [
                             { entityId: '2', text: 'Two' },

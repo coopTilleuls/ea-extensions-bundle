@@ -1,6 +1,7 @@
 import { Controller } from '@hotwired/stimulus';
 import { removeItems } from './utils/remove_tom_select_items.js';
 import waitForTomSelect from './utils/wait_for_tom_select.js';
+import { fetchAllPages, reloadFirstPage } from './utils/autocomplete_pagination.js';
 
 /**
  * Refreshes a TomSelect-enhanced autocomplete field's choices whenever one or more other
@@ -17,6 +18,9 @@ import waitForTomSelect from './utils/wait_for_tom_select.js';
  *        each listened field's selected id(s) when fetching the target's options
  *      - comparisonEqual (String, optional): when set, also sends `?<comparisonEqual>=%3D` on
  *        every fetch
+ *
+ * Each listened field's results are fetched page after page (the endpoint's `next_page`) before
+ * being intersected: the target offers the whole intersection, without loading more on scroll.
  */
 /* stimulusFetch: 'lazy' */
 export default class extends Controller {
@@ -114,7 +118,7 @@ export default class extends Controller {
 
     resetTomSelect() {
         this.fieldTarget.tomselect.clearOptions();
-        this.fieldTarget.tomselect.load();
+        reloadFirstPage(this.fieldTarget.tomselect);
     }
 
     refreshOptions() {
@@ -150,10 +154,9 @@ export default class extends Controller {
 
                 field.element.tomselect.items.forEach((item) => url.searchParams.append(this.filterNameValue, item));
 
-                const response = await fetch(url.toString());
-
                 try {
-                    const json = await response.json();
+                    // Intersecting first pages only would drop entities listed further on.
+                    const json = await fetchAllPages(url.toString());
 
                     if (query === undefined && (!json.results || json.results.length === 0)) {
                         this.resetTarget();
@@ -167,6 +170,8 @@ export default class extends Controller {
                 } catch (e) {
                     console.error('Error fetching results:', e);
                     callback([]);
+
+                    return;
                 }
             }
 
@@ -192,7 +197,7 @@ export default class extends Controller {
             callback(this.fetchedFilteredResults);
         };
 
-        this.fieldTarget.tomselect.load();
+        reloadFirstPage(this.fieldTarget.tomselect);
     }
 
     removeOldItems(newOptions = []) {

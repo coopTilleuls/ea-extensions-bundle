@@ -1,6 +1,7 @@
 import { Controller } from '@hotwired/stimulus';
 import { clearItems, removeItems } from './utils/remove_tom_select_items.js';
 import waitForTomSelect from './utils/wait_for_tom_select.js';
+import { reloadFirstPage, resolvePageUrl, storeNextPageUrl } from './utils/autocomplete_pagination.js';
 
 /**
  * Refreshes a TomSelect-enhanced autocomplete field's choices whenever one related field
@@ -29,6 +30,10 @@ import waitForTomSelect from './utils/wait_for_tom_select.js';
  * A field name is matched against the DOM the same way for "listen", "listenFallback" and
  * "extraFilter": `foo` matches `form[foo]`, `form[foo][]`, `form[foo][autocomplete]` or
  * `form[foo][autocomplete][]`.
+ *
+ * The target's endpoint is paginated like EasyAdmin's own autocomplete: the next page (its
+ * `next_page`) loads when the dropdown is scrolled. While the listened field is empty, nothing is
+ * fetched unless "defaultEnable" is set: the disabled target has nothing to offer yet.
  */
 /* stimulusFetch: 'lazy' */
 export default class extends Controller {
@@ -84,6 +89,17 @@ export default class extends Controller {
 
         removeOldItems(currentOptions);
 
+        // Options of the items still selected, so that removeOldItems() keeps them.
+        const selectedItemOptions = () => {
+            const value = element.tomselect.getValue();
+            const selected = (Array.isArray(value) ? value : [value]).filter((item) => !!item);
+            const known = [...Object.values(element.tomselect.options ?? {}), ...currentOptions];
+
+            return selected
+                .map((item) => known.find((option) => option.entityId === item))
+                .filter((option) => !!option);
+        };
+
         const toggleSelectAllButton = (el, active = false) => {
             const button = el.parentElement.querySelector('.select-all');
             if (button) {
@@ -100,7 +116,8 @@ export default class extends Controller {
                 toggleSelectAllButton(element);
             }
 
-            element.tomselect.settings.load = async (query, callback) => {
+            const hasFilter = formattedNewOptions.some((value) => !!value);
+            const buildFirstUrl = (query) => {
                 const url = new URL(element.dataset.eaAutocompleteEndpointUrl);
                 url.searchParams.delete(this.filterNameValue);
                 url.searchParams.delete('extra_filtered_id[]');
@@ -126,8 +143,23 @@ export default class extends Controller {
                     url.searchParams.delete('query');
                 }
 
+                return url.toString();
+            };
+
+            element.tomselect.settings.load = async (query, callback) => {
+                // A disabled target offers nothing until the listened field has a value: fetching
+                // the unfiltered list would load every entity of the endpoint for nothing.
+                if (!hasFilter && !this.defaultEnableValue) {
+                    if (element.disabled && !keepPrefilledValue) {
+                        clearItems(element.tomselect);
+                    }
+                    callback(keepPrefilledValue ? selectedItemOptions() : []);
+                    return;
+                }
+
                 try {
-                    const response = await fetch(url.toString());
+                    const url = resolvePageUrl(element.tomselect, query, buildFirstUrl);
+                    const response = await fetch(url);
                     const json = await response.json();
 
                     if (query === undefined && json.results === undefined) {
@@ -135,6 +167,8 @@ export default class extends Controller {
                         callback(json.results);
                         return;
                     }
+
+                    storeNextPageUrl(element.tomselect, query, json);
 
                     if (element.hasAttribute('required') && query === undefined && json.results.length === 1) {
                         removeOldItems(json.results);
@@ -145,12 +179,7 @@ export default class extends Controller {
                         return;
                     }
 
-                    // To avoid disabling a field with an item selected
-                    if (!formattedNewOptions[0] && element.disabled && !keepPrefilledValue) {
-                        clearItems(element.tomselect);
-                    }
-
-                    if (!formattedNewOptions[0]) {
+                    if (!hasFilter) {
                         callback(json.results);
                         return;
                     }
@@ -182,7 +211,7 @@ export default class extends Controller {
                 }
             }
 
-            element.tomselect.load();
+            reloadFirstPage(element.tomselect);
         };
 
         element.tomselect.on('type', (str) => {
@@ -250,6 +279,6 @@ export default class extends Controller {
 
     resetTomSelect(element) {
         element.tomselect.clearOptions();
-        element.tomselect.load();
+        reloadFirstPage(element.tomselect);
     }
 }

@@ -59,3 +59,10 @@ AssociationField::new('serie')
     ])
     ->setHtmlAttribute('data-coop-tilleuls--ea-extensions--refresh-choices-on-related-field-change-target', 'field')
 ```
+
+## Pagination
+
+Each listened field's results are intersected with the others', which can't be done one page at a
+time: the controller follows every listened field's `next_page` until the last page before
+intersecting, and the target offers the whole intersection at once, without loading more on
+scroll. Keep this controller for endpoints whose filtered results stay small.

@@ -65,6 +65,19 @@ AssociationField::new('publisher')
     ->setHtmlAttribute('data-coop-tilleuls--ea-extensions--refresh-values-on-related-field-change-target', 'field')
 ```
 
+## Pagination
+
+The target's choices are paginated the same way as any EasyAdmin autocomplete: the controller
+fetches the first page of its endpoint, and the next page (the endpoint's `next_page`) loads when
+the dropdown is scrolled to its end, through TomSelect's `virtual_scroll` plugin that EasyAdmin
+enables on remote autocompletes. Changing the listened field starts again from the first page.
+
+## Empty listened field
+
+While the listened field (and its `listenFallback`) is empty, the target is disabled and nothing
+is fetched: it has nothing to offer until there is something to filter on. With
+`defaultEnable`, the target stays enabled and offers the unfiltered, paginated list instead.
+
 ## Auto-select on a single required result
 
 If the target field is `required` and, on the target's initial (non-search) load, its endpoint
