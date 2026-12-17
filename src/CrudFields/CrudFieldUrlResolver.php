@@ -14,9 +14,10 @@ use CoopTilleuls\Bundle\EAExtensionsBundle\CustomizableColumns\ColumnSelectionRe
 final class CrudFieldUrlResolver
 {
     /**
-     * @param list<string> $crudColumns
+     * @param list<string>         $crudColumns
+     * @param array<string, mixed> $listState   the embed's own page/sort/filters/search, as it was left (see {@see ReturnToUrl})
      */
-    public function resolveFetchUrl(string $baseUrl, bool $hideGlobalActions, bool $hideEntityActions, bool $showFilters, array $crudColumns = []): string
+    public function resolveFetchUrl(string $baseUrl, bool $hideGlobalActions, bool $hideEntityActions, bool $showFilters, array $crudColumns = [], array $listState = []): string
     {
         $params = [CrudField::QUERY_PARAM_CLEAN_LAYOUT => '1'];
 
@@ -44,7 +45,31 @@ final class CrudFieldUrlResolver
             }
         }
 
-        return self::appendQuery($baseUrl, $params);
+        // Applied after the forced filters were read from $baseUrl: the restored filters hold the
+        // user's own ones too, which must stay removable.
+        return self::mergeQuery(self::appendQuery($baseUrl, $params), $listState);
+    }
+
+    /**
+     * Sets (or replaces) query parameters of a URL, keeping its fragment.
+     *
+     * @param array<string, mixed> $params
+     */
+    public static function mergeQuery(string $url, array $params): string
+    {
+        if ([] === $params) {
+            return $url;
+        }
+
+        $fragmentStart = strpos($url, '#');
+        $fragment = false !== $fragmentStart ? substr($url, $fragmentStart) : '';
+        $url = false !== $fragmentStart ? substr($url, 0, $fragmentStart) : $url;
+
+        $queryStart = strpos($url, '?');
+        parse_str(false !== $queryStart ? substr($url, $queryStart + 1) : '', $query);
+        $path = false !== $queryStart ? substr($url, 0, $queryStart) : $url;
+
+        return $path.'?'.http_build_query(array_replace($query, $params)).$fragment;
     }
 
     /**

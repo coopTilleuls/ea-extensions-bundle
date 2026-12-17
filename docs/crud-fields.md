@@ -127,6 +127,38 @@ Detail always navigates normally (it's meant to open the full page), "voir tout"
 navigates to the full index, and delete keeps using EasyAdmin's own native confirmation-modal
 flow — none of those three are affected by this option.
 
+## Coming back from a page opened in an embed
+
+Opening a row of an embed (its detail page, its edit form, a custom action) leaves the page
+holding the embed. On any page reached that way, the "back to the list" action (`Action::INDEX`)
+then leads back to the host page instead of to the entity's own list: same URL (so the host's own list state is kept), on the tab holding
+the embed. Its default label becomes "Back"; a label your controller set itself is kept.
+
+The same goes for EasyAdmin's own redirects to the entity's list, after saving ("save and
+return", creating) or deleting: they lead back to the host page. A redirect your controller sends
+elsewhere (e.g. to the detail page after saving) is left alone.
+
+The embed itself is restored as it was left: page, sort, filters and search. Nothing to
+configure, and nothing in JavaScript:
+
+- the embed's fetch URL carries the host page (`returnTo`, with `#tab-…` when the embed sits in
+  a tab) and the embed's name (`embedKey`, see [Naming an embed](#naming-an-embed));
+- the embed's row links keep `returnTo`, completed with the embed's list state under
+  `embeds[<embedKey>]`;
+- back on the host, each embed reads its own `embeds[<embedKey>]` entry and applies it to its
+  fetch URL.
+
+The way back is one level deep: a host page that was itself opened from an embed doesn't pass
+its own `returnTo` on. From the innermost page, "Back" leads to that host, whose own "back to the
+list" then leads to its entity's list rather than to the first host. This keeps URLs from growing
+with every level.
+
+`returnTo` is only followed when it's a path on the current host (`/…`); any other value is
+ignored. Like `itemsPerPage` and `hiddenFilters`, it's kept on EasyAdmin's links while they stay
+on the same CRUD controller (detail → edit → detail…) and dropped as soon as a link leads to
+another one, or to a full-page list. A link the app builds itself keeps it the same way when generated with
+`unsetAllExcept()`, but loses it with `unsetAll()`.
+
 ## Restricting columns
 
 `setCrudColumns(['title', 'author'])` restricts which columns the embed renders, by delegating

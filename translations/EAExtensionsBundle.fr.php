@@ -1,6 +1,9 @@
 <?php
 
 return [
+    'crud_fields' => [
+        'back' => 'Retour',
+    ],
     'pagination' => [
         'per_page' => 'par page',
     ],

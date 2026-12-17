@@ -133,6 +133,13 @@ of available sizes: the autocomplete dropdown has no selector, so its page size 
 value, such as 1000. The `itemsPerPage` query parameter is ignored there, and `max_page_size`
 still caps the value.
 
+## Keeping the page size while navigating
+
+EasyAdmin's own links (a row's detail or edit page, "back to the list") only keep the filters,
+search, sort and page of the list. The page size query parameter is kept too, as long as the
+link stays on the same CRUD controller, so coming back to the list shows it with the size it
+was left with.
+
 ## Interaction with CrudFields
 
 The selector automatically hides itself inside an embedded CrudFields listing (the same

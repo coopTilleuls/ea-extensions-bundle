@@ -6,6 +6,8 @@ namespace CoopTilleuls\Bundle\EAExtensionsBundle;
 
 use CoopTilleuls\Bundle\EAExtensionsBundle\CrudExport\File\CrudExportFileDownloader;
 use CoopTilleuls\Bundle\EAExtensionsBundle\CrudExport\File\CrudExportFileWriter;
+use CoopTilleuls\Bundle\EAExtensionsBundle\CrudFields\EasyAdmin\CrudFieldConfigurator;
+use CoopTilleuls\Bundle\EAExtensionsBundle\CrudFields\EasyAdmin\NavigationStateAdminUrlGenerator;
 use CoopTilleuls\Bundle\EAExtensionsBundle\CustomizableColumns\Repository\ColumnPreferenceRepository;
 use CoopTilleuls\Bundle\EAExtensionsBundle\CustomizableColumns\Storage\ColumnPreferenceStorageInterface;
 use CoopTilleuls\Bundle\EAExtensionsBundle\CustomizableColumns\Storage\SecurityUserColumnPreferenceStorage;
@@ -262,6 +264,12 @@ final class EAExtensionsBundle extends AbstractBundle
         $container->import('../config/crud_fields_services.php');
 
         if ($config['pagination']['enabled']) {
+            // the page size parameter only exists when pagination is enabled
+            foreach ([CrudFieldConfigurator::class, NavigationStateAdminUrlGenerator::class] as $serviceId) {
+                $container->services()->get($serviceId)
+                    ->arg('$pageSizeQueryParameter', $config['pagination']['query_parameter']);
+            }
+
             $builder->setParameter('coop_tilleuls_ea_extensions.pagination.query_parameter', $config['pagination']['query_parameter']);
             $builder->setParameter('coop_tilleuls_ea_extensions.pagination.default_page_size', $config['pagination']['default_page_size']);
             $builder->setParameter('coop_tilleuls_ea_extensions.pagination.available_page_sizes', $config['pagination']['available_page_sizes']);

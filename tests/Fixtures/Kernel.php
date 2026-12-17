@@ -179,6 +179,7 @@ class Kernel extends BaseKernel
         $services->set(FixtureItemCrudControllerForcedSync::class)->public();
         $services->set(FixtureIndexOnlySearchCrudController::class)->public();
         $services->set(FixtureTabbedCrudController::class)->public();
+        $services->set(FixtureTabbedEmbeddingCrudController::class)->public();
         $services->set(FixtureAmountExportResolver::class);
         $services->set(FixtureExportContextProvider::class);
         $services->alias(CrudExportContextProviderInterface::class, FixtureExportContextProvider::class);

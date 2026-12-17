@@ -55,6 +55,28 @@ final class CrudFieldUrlResolverTest extends TestCase
         self::assertStringContainsString('hiddenFilters%5B0%5D=book', $url);
     }
 
+    public function testRestoredListStateReplacesTheBaseOneWithoutBecomingForced(): void
+    {
+        $resolver = new CrudFieldUrlResolver();
+
+        $url = $resolver->resolveFetchUrl('/index?filters%5Bbook%5D=5&page=1', false, false, true, listState: [
+            'filters' => ['book' => '5', 'title' => 'x'],
+            'page' => '3',
+        ]);
+
+        parse_str((string) parse_url($url, \PHP_URL_QUERY), $query);
+        self::assertSame(['book' => '5', 'title' => 'x'], $query['filters'] ?? null);
+        self::assertSame('3', $query['page'] ?? null);
+        self::assertSame(['book'], $query['hiddenFilters'] ?? null);
+    }
+
+    public function testMergeQueryReplacesParametersAndKeepsTheFragment(): void
+    {
+        self::assertSame('/index?page=3&sort=x#tab', CrudFieldUrlResolver::mergeQuery('/index?page=1#tab', ['page' => '3', 'sort' => 'x']));
+        self::assertSame('/index?page=3', CrudFieldUrlResolver::mergeQuery('/index', ['page' => '3']));
+        self::assertSame('/index#tab', CrudFieldUrlResolver::mergeQuery('/index#tab', []));
+    }
+
     public function testResolveSeeAllUrlDefaultsToOverrideIndexUrlNotBareIndex(): void
     {
         $resolver = new CrudFieldUrlResolver();

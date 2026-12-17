@@ -37,7 +37,7 @@ On top of the [shared setup](../README.md#setup-one-time-shared-by-every-feature
 
 ## Column names
 
-A column is identified by its field's property: that name goes in the `eaColumns` query parameter, in saved preferences and in `getLockedColumns()` / `getDefaultColumns()`. When the property is not a usable identifier, set the `ColumnName::OPTION` custom option on the field:
+A column is identified by its field's property: that name goes in the `eaColumns` query parameter, in saved preferences and in `getLockedColumns()` / `getDefaultColumns()`. Like the list's filters and page, `eaColumns` is kept on EasyAdmin's links while they stay on the same CRUD controller (index → detail → "back to the list"), and dropped as soon as a link leads to another one. When the property is not a usable identifier, set the `ColumnName::OPTION` custom option on the field:
 
 ```php
 use CoopTilleuls\Bundle\EAExtensionsBundle\CustomizableColumns\ColumnName;

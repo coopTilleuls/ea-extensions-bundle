@@ -43,7 +43,7 @@ abstract class AbstractFunctionalTestCase extends WebTestCase
     }
 
     /**
-     * @param array<string, string> $extraParams
+     * @param array<string, mixed> $extraParams
      */
     protected function crudUrl(string $crudControllerFqcn, string $action = Action::INDEX, array $extraParams = []): string
     {
