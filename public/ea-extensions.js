@@ -1,5 +1,6 @@
 import { startStimulusApp } from '@symfony/stimulus-bundle';
 import { registerLazyControllers } from './lazy_controllers.js';
+import { watchAutocompleteDropdowns } from './controllers/utils/autocomplete_dropdown.js';
 
 // startStimulusApp() creates a brand new Stimulus Application every time it's called (no
 // built-in dedup) and always eagerly wires up every controller AssetMapper knows about
@@ -33,3 +34,6 @@ registerLazyControllers(app, {
     'coop-tilleuls--ea-extensions--tab-navigation': () => import('./controllers/tab_navigation_controller.js'),
     'coop-tilleuls--ea-extensions--back-to-top': () => import('./controllers/back_to_top_controller.js'),
 });
+
+// Not a controller: every EasyAdmin autocomplete benefits from it, without any markup.
+watchAutocompleteDropdowns();

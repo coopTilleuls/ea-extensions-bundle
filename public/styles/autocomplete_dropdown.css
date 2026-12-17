@@ -1,0 +1,13 @@
+/* A TomSelect dropdown opened above its field (autocomplete_dropdown.js), mirroring its usual
+   position below it. */
+.ts-dropdown.ea-extensions-dropdown-above {
+    inset-block-start: auto;
+    inset-block-end: 100%;
+    margin-block: 0 var(--ea-sp-2);
+}
+
+/* EasyAdmin places the dropdown of a .form-select or .form-control wrapper inside its border and
+   widens its gap by that border: same gap above. */
+.ts-wrapper:is(.form-select, .form-control) > .ts-dropdown.ea-extensions-dropdown-above {
+    margin-block: 0 calc(var(--ea-sp-2) + var(--border-width));
+}
