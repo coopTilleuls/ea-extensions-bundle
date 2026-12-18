@@ -159,6 +159,37 @@ on the same CRUD controller (detail → edit → detail…) and dropped as soon 
 another one, or to a full-page list. A link the app builds itself keeps it the same way when generated with
 `unsetAllExcept()`, but loses it with `unsetAll()`.
 
+## Coming back from another entity
+
+A list or a detail page often links to the detail page of another entity: an `AssociationField`,
+a field template, a link built by the app. On that detail page, "back to the list" leads back to
+the page the link was clicked in, as it was left (for a list: page, sort, filters, search,
+columns, page size), rather than to the other entity's own list. Its label becomes "Back", and the redirects after saving or
+deleting follow it, as for a page opened from an embed.
+
+Inside an embed, the way back is the embed's host page, with the embed's state, like its row
+links.
+
+Any link to another CRUD controller's detail page generated from a list or a detail page gets it, as long as
+it goes through EasyAdmin's `AdminUrlGenerator` (`ea_url()` in Twig included) and isn't built from
+scratch:
+
+```twig
+{# leads back to the list #}
+{{ ea_url().unsetAllExcept().setController(crudController).setAction('detail').setEntityId(id) }}
+{# a fresh start, like the menu items: no way back #}
+{{ ea_url().unsetAll().setController(crudController).setAction('detail').setEntityId(id) }}
+```
+
+The parameters the link inherited from the list (`itemsPerPage`, `eaColumns`, `hiddenFilters`,
+the embed's `cleanLayout` and `embedKey`) are dropped from it, since they describe that list. A
+`returnTo` the app set on the link itself is kept.
+
+The way back is one level deep: a detail page reached with a `returnTo` of its own leads its links
+back to itself, not to where it came from. It doesn't know which tab a link sits in either: coming
+back lands on the first tab. Edit and creation forms add no way back, and URLs written by hand
+(Twig's `path()`) aren't affected.
+
 ## Restricting columns
 
 `setCrudColumns(['title', 'author'])` restricts which columns the embed renders, by delegating

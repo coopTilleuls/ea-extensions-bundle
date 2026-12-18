@@ -172,6 +172,7 @@ class Kernel extends BaseKernel
         $services->set(FixtureAvailableSizesOnlyPaginationCrudController::class)->public();
         $services->set(FixtureAutocompletePaginationCrudController::class)->public();
         $services->set(FixtureItemCrudController::class)->public();
+        $services->set(FixtureItemWithParentCrudController::class)->public();
         $services->set(FixtureItemCrudControllerWithConfiguration::class)->public();
         $services->set(FixtureItemCrudControllerDisabled::class)->public();
         $services->set(FixtureItemCrudControllerWithoutExportConfiguration::class)->public();

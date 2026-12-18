@@ -35,6 +35,16 @@ final class NavigationStateAdminUrlGeneratorTest extends TestCase
         self::assertSame(['crudControllerFqcn' => 'App\\BarCrud'], $params);
     }
 
+    public function testWhatTheCallerSetsAfterwardsIsNotDroppedOnAnotherController(): void
+    {
+        $generator = $this->generator(['itemsPerPage' => '20', 'returnTo' => '/host']);
+
+        $params = $this->decode($generator->unsetAllExcept()->set('returnTo', '/page#tab-related')->setController('App\\BarCrud')->generateUrl());
+
+        self::assertSame('/page#tab-related', $params['returnTo'] ?? null);
+        self::assertArrayNotHasKey('itemsPerPage', $params);
+    }
+
     public function testParametersTheCallerAskedToKeepAreNeverDropped(): void
     {
         $generator = $this->generator(['itemsPerPage' => '20']);

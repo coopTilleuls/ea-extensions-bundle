@@ -19,4 +19,7 @@ class FixtureItem
 
     #[ORM\Column]
     public int $amount = 0;
+
+    #[ORM\ManyToOne]
+    public ?FixtureEntity $parent = null;
 }

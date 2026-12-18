@@ -5,7 +5,9 @@ declare(strict_types=1);
 namespace CoopTilleuls\Bundle\EAExtensionsBundle\Tests\Functional;
 
 use CoopTilleuls\Bundle\EAExtensionsBundle\Tests\Fixtures\Entity\FixtureEntity;
+use CoopTilleuls\Bundle\EAExtensionsBundle\Tests\Fixtures\Entity\FixtureItem;
 use CoopTilleuls\Bundle\EAExtensionsBundle\Tests\Fixtures\FixtureEmbeddedTargetCrudController;
+use CoopTilleuls\Bundle\EAExtensionsBundle\Tests\Fixtures\FixtureItemWithParentCrudController;
 use CoopTilleuls\Bundle\EAExtensionsBundle\Tests\Fixtures\FixtureTabbedEmbeddingCrudController;
 use Doctrine\ORM\EntityManagerInterface;
 use EasyCorp\Bundle\EasyAdminBundle\Config\Action;
@@ -171,6 +173,77 @@ final class CrudFieldsReturnToTest extends AbstractFunctionalTestCase
         self::assertArrayNotHasKey('returnTo', $this->query((string) $crawler->filter('.action-edit')->first()->attr('href')));
     }
 
+    public function testDetailOfAnotherEntityOpenedFromAListLeadsBackToThatList(): void
+    {
+        $this->persistFixtureItem('item', $this->persistFixtureEntity('parent'));
+        $listUrl = $this->crudUrl(FixtureItemWithParentCrudController::class, extraParams: ['query' => 'item', 'sort' => ['name' => 'DESC']]);
+
+        $crawler = $this->client->request('GET', $listUrl);
+
+        self::assertResponseIsSuccessful();
+        $link = $crawler->filter('tbody td.field-association a')->first();
+        self::assertSame($this->relative($listUrl), $this->query((string) $link->attr('href'))['returnTo'] ?? null);
+
+        $crawler = $this->client->click($link->link());
+
+        self::assertResponseIsSuccessful();
+        $index = $crawler->filter('.page-actions .action-index');
+        self::assertSame($this->relative($listUrl), $index->attr('href'));
+        self::assertSame('Back', trim($index->text()));
+    }
+
+    public function testDetailOfAnotherEntityOpenedFromAnEmbedLeadsBackToItsHost(): void
+    {
+        $this->persistFixtureItem('item', $this->persistFixtureEntity('parent'));
+
+        $crawler = $this->client->request('GET', $this->crudUrl(FixtureItemWithParentCrudController::class, extraParams: [
+            'cleanLayout' => '1',
+            'returnTo' => '/admin/host#tab-items',
+            'embedKey' => 'EmbedItems',
+            'sort' => ['name' => 'DESC'],
+        ]));
+
+        self::assertResponseIsSuccessful();
+        $linkQuery = $this->query((string) $crawler->filter('tbody td.field-association a')->first()->attr('href'));
+        self::assertSame('/admin/host?embeds%5BEmbedItems%5D%5Bsort%5D%5Bname%5D=DESC#tab-items', $linkQuery['returnTo'] ?? null);
+        self::assertArrayNotHasKey('cleanLayout', $linkQuery);
+        self::assertArrayNotHasKey('embedKey', $linkQuery);
+    }
+
+    public function testOnlyLinksBuiltFromTheListLeadBackToIt(): void
+    {
+        $this->persistFixtureItem('item', $this->persistFixtureEntity('parent'));
+        $listUrl = $this->crudUrl(FixtureItemWithParentCrudController::class, extraParams: ['query' => 'item']);
+
+        $crawler = $this->client->request('GET', $listUrl);
+
+        self::assertResponseIsSuccessful();
+        // a link kept from the list (unsetAllExcept()) leads back to it, one built from scratch
+        // (unsetAll(), like the menu items) doesn't
+        self::assertSame($this->relative($listUrl), $this->query(trim($crawler->filter('tbody td[data-column="name"]')->text()))['returnTo'] ?? null);
+        self::assertArrayNotHasKey('returnTo', $this->query(trim($crawler->filter('tbody td[data-column="amount"]')->text())));
+    }
+
+    public function testDetailOfAnotherEntityOpenedFromADetailPageLeadsBackToIt(): void
+    {
+        $itemId = $this->persistFixtureItem('item', $this->persistFixtureEntity('parent'));
+        // reached from a list: its own way back isn't passed on, it's one level deep
+        $detailUrl = $this->crudUrl(FixtureItemWithParentCrudController::class, Action::DETAIL, ['entityId' => (string) $itemId]);
+
+        $crawler = $this->client->request('GET', $this->crudUrl(FixtureItemWithParentCrudController::class, Action::DETAIL, [
+            'entityId' => (string) $itemId,
+            'returnTo' => '/admin/previous-list',
+        ]));
+
+        self::assertResponseIsSuccessful();
+        $link = $crawler->filter('.field-association a')->first();
+        self::assertSame($this->relative($detailUrl), $this->query((string) $link->attr('href'))['returnTo'] ?? null);
+
+        $crawler = $this->client->click($link->link());
+
+        self::assertSame($this->relative($detailUrl), $crawler->filter('.page-actions .action-index')->attr('href'));
+    }
+
     public function testAnEmbedRestoredOnAPageThatNoLongerExistsShowsItsLastPage(): void
     {
         $hostId = $this->persistFixtureEntity('only row');
@@ -230,6 +303,19 @@ final class CrudFieldsReturnToTest extends AbstractFunctionalTestCase
         $query = parse_url($url, \PHP_URL_QUERY);
 
         return parse_url($url, \PHP_URL_PATH).(null !== $query ? '?'.$query : '');
+    }
+
+    private function persistFixtureItem(string $name, int $parentId): int
+    {
+        /** @var EntityManagerInterface $entityManager */
+        $entityManager = static::getContainer()->get(EntityManagerInterface::class);
+        $item = new FixtureItem();
+        $item->name = $name;
+        $item->parent = $entityManager->getReference(FixtureEntity::class, $parentId);
+        $entityManager->persist($item);
+        $entityManager->flush();
+
+        return (int) $item->id;
     }
 
     private function persistFixtureEntity(string $title): int
